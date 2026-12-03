@@ -1022,7 +1022,7 @@ export const zhCN = {
   'settings.memorySettings.extractionModel': '抽取模型',
   'settings.memorySettings.currentModel': '当前使用 {model}。',
   'settings.memorySettings.recallModel': '召回评分模型',
-  'settings.memorySettings.recallModelHint': '判断检索到的记忆是否有助于回答主聊问题。',
+  'settings.memorySettings.recallModelHint': '判断检索到的记忆是否有助于当前对话。',
   'settings.memorySettings.recallFollow': '跟随事件判断',
   'settings.memorySettings.recallFollowModel': '跟随事件判断（{model}）',
   'settings.memorySettings.recallModelSaveFailed': '未能保存召回评分模型，请重试。',
@@ -3832,7 +3832,7 @@ export const en = {
   'settings.memorySettings.currentModel': 'Currently using {model}.',
   'settings.memorySettings.recallModel': 'Recall scoring model',
   'settings.memorySettings.recallModelHint':
-    'Judges whether retrieved memories can help answer the current chat.',
+    'Judges whether retrieved memories can help in the current conversation.',
   'settings.memorySettings.recallFollow': 'Follow event decisions',
   'settings.memorySettings.recallFollowModel': 'Follow event decisions ({model})',
   'settings.memorySettings.recallModelSaveFailed':

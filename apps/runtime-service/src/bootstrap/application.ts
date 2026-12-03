@@ -20,7 +20,7 @@ import { transformConversationPrompt } from './conversations/conversation-prompt
 import {
   assessRecallWithDecision,
   codexRecallProvider,
-  createMainMemoryAssessor,
+  createChatMemoryAssessor,
 } from './memory/memory-recall-decision.js';
 import type { MemoryContextAssessor } from './memory/memory-context.js';
 import { createDecisionModelSettings } from './decisions/decision-settings.js';
@@ -681,7 +681,7 @@ async function startWithProvider(
           ),
       }
     : dependencies.memoryReranker;
-  let mainMemoryAssessor: MemoryContextAssessor | undefined;
+  let chatMemoryAssessor: MemoryContextAssessor | undefined;
   const baseCompiler: ConversationContextPort | undefined =
     dependencies.context ??
     (config.runtimeConfigPath
@@ -726,14 +726,13 @@ async function startWithProvider(
           supportsIncrementalHistory: baseCompiler.supportsIncrementalHistory === true,
           async compile(context, input) {
             return observeForConversation(context, input.conversation, async () => {
-              const isMain = (input.conversation.purpose ?? 'main') === 'main';
               const recall = recallLocalMemory;
               const memoryRecall =
-                input.background || input.conversation.purpose === 'history' || !recall
+                input.background || !recall
                   ? undefined
                   : observePreparation('context.recall_memory', () => recall(context, input));
               const localFallback =
-                !input.background && isMain && supportsLocalRecallFallback() && recall
+                !input.background && supportsLocalRecallFallback() && recall
                   ? () =>
                       observePreparation(
                         'context.recall_memory_fallback',
@@ -796,9 +795,7 @@ async function startWithProvider(
                       ? undefined
                       : {
                           local: memoryRecall,
-                          assessor: isMain
-                            ? (mainMemoryAssessor ?? memoryAssessor)
-                            : memoryAssessor,
+                          assessor: chatMemoryAssessor ?? memoryAssessor,
                           localFallback,
                         },
                     backgroundBudget.executionPolicy,
@@ -1456,7 +1453,7 @@ async function startWithProvider(
       },
     });
     if (decisionReranker) {
-      const assessMainRecall = createMainMemoryAssessor({
+      const assessChatRecall = createChatMemoryAssessor({
         selection: generationSettings.recallProvider,
         runtimes: nativeRuntime?.runtimes,
         async assessConfigured(context, input, selection) {
@@ -1471,7 +1468,7 @@ async function startWithProvider(
           );
         },
       });
-      mainMemoryAssessor = {
+      chatMemoryAssessor = {
         async assess(context, input, signal) {
           return modelUsage.observe(
             context,
@@ -1482,7 +1479,7 @@ async function startWithProvider(
               sessionId: 'memory-recall',
               title: '记忆召回判断',
             },
-            () => assessMainRecall(context, input, signal),
+            () => assessChatRecall(context, input, signal),
           );
         },
       };
