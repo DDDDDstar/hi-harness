@@ -8,22 +8,30 @@ import { SettingsFormDialog } from '../settings-form-dialog.js';
 import './storage-space.css';
 
 const categories = [
-  ['data', t('settings.storageSpace.businessData')],
-  ['runtime', t('settings.storageSpace.runtimeComponents')],
-  ['history', t('settings.storageSpace.sessionsAndRuns')],
-  ['cache', t('settings.storageSpace.cacheAndUpdates')],
-  ['logs', t('settings.storageSpace.logsAndDiagnostics')],
-  ['other', t('settings.storageSpace.workspaceAndOtherFiles')],
+  ['data', 'settings.storageSpace.businessData'],
+  ['runtime', 'settings.storageSpace.runtimeComponents'],
+  ['history', 'settings.storageSpace.sessionsAndRuns'],
+  ['cache', 'settings.storageSpace.cacheAndUpdates'],
+  ['logs', 'settings.storageSpace.logsAndDiagnostics'],
+  ['other', 'settings.storageSpace.workspaceAndOtherFiles'],
 ] as const;
 
 const cleanups = {
   logs: {
-    label: t('settings.storageSpace.logs'),
-    detail: t('settings.storageSpace.keepsTheCurrentAndPrevious'),
+    get label() {
+      return t('settings.storageSpace.logs');
+    },
+    get detail() {
+      return t('settings.storageSpace.keepsTheCurrentAndPrevious');
+    },
   },
   packages: {
-    label: t('settings.storageSpace.updatePackages'),
-    detail: t('settings.storageSpace.removeInstallersThatAreNo'),
+    get label() {
+      return t('settings.storageSpace.updatePackages');
+    },
+    get detail() {
+      return t('settings.storageSpace.removeInstallersThatAreNo');
+    },
   },
 } as const;
 
@@ -119,7 +127,7 @@ export function StorageSpacePanel({ storage }: { storage: ReturnType<typeof useS
   const [confirm, setConfirm] = useState<{ kind: CleanupKind; snapshotId: string }>();
   const { snapshot, busy } = storage;
   const rows = snapshot
-    ? categories.map(([key, label]) => ({ key, label, bytes: snapshot.usage[key] }))
+    ? categories.map(([key, label]) => ({ key, label: t(label), bytes: snapshot.usage[key] }))
     : [];
   const total = rows.reduce((sum, row) => sum + row.bytes, 0);
   let offset = 0;

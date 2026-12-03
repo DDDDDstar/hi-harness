@@ -14,10 +14,18 @@ import { client } from '../../host/chat-client.js';
 import { Drawer, Icon } from '../../ui/components.js';
 
 const stateLabels = {
-  active: t('settings.schedules.enabled'),
-  paused: t('settings.schedules.paused'),
-  completed: t('settings.schedules.triggered'),
-  cancelled: t('settings.schedules.canceled'),
+  get active() {
+    return t('settings.schedules.enabled');
+  },
+  get paused() {
+    return t('settings.schedules.paused');
+  },
+  get completed() {
+    return t('settings.schedules.triggered');
+  },
+  get cancelled() {
+    return t('settings.schedules.canceled');
+  },
 };
 
 function scheduleTime(value: string, timeZone: string) {

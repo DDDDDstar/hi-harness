@@ -164,6 +164,13 @@ export const promptManifest = [
     variables: [],
   },
   {
+    id: 'memory.relevance-decision',
+    version: '1.1.0',
+    status: 'draft',
+    templatePath: 'templates/memory/relevance-decision.v1.1.md',
+    variables: [],
+  },
+  {
     id: 'decision.criteria',
     version: '1.3.0',
     status: 'draft',

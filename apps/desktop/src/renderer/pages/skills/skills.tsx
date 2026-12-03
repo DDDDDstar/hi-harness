@@ -19,6 +19,11 @@ function sourceLabel(id: string) {
   if (id === 'workspace') return t('settings.skills.mine');
   return synced?.id === id ? synced.label : id;
 }
+function skillDescription(skill: SkillSummary) {
+  return skill.source === 'builtin' && skill.name === 'hh-goal'
+    ? t('settings.skills.goalSkillDescription')
+    : skill.description;
+}
 const maxSkillBytes = 1024 * 1024;
 
 async function readEntry(entry: FileSystemEntry, path: string): Promise<SkillFile[]> {
@@ -145,8 +150,6 @@ function SkillDetail({
   );
 }
 
-const defaultFailure = t('settings.skills.theActionIsUnconfirmedCheck');
-
 export function SkillsPanel() {
   const [items, setItems] = useState<SkillSummary[]>();
   const [selected, setSelected] = useState<SkillSummary>();
@@ -184,6 +187,7 @@ export function SkillsPanel() {
   async function refresh() {
     setItems((await client.skills()).items);
   }
+  const defaultFailure = t('settings.skills.theActionIsUnconfirmedCheck');
   async function change(run: () => Promise<unknown>, failure = defaultFailure) {
     setBusy(true);
     setError('');
@@ -402,7 +406,7 @@ export function SkillsPanel() {
                       <span className="skill-open-content tab-card-body">
                         <span className="skill-copy">
                           <strong>{title}</strong>
-                          <span className="skill-description">{skill.description}</span>
+                          <span className="skill-description">{skillDescription(skill)}</span>
                         </span>
                         <span className="skill-source">{sourceLabel(skill.source)}</span>
                         {overridden && <small>{t('settings.skills.overridden')}</small>}

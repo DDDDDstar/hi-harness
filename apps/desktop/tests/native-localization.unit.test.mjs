@@ -40,3 +40,9 @@ test('the pet status menu and accessible button use the same named action', () =
   assert.match(view, /accessibilityLabel\(DesktopLanguage\.openPetMessages\)/);
   assert.doesNotMatch(menu, /companion panel/i);
 });
+
+test('the OpenClaw icon exposes the same brand name as the Runtime entry in WebKit', () => {
+  const icon = readFileSync(new URL('../public/source-openclaw.svg', import.meta.url), 'utf8');
+  assert.match(icon, /aria-labelledby="title">\s*<title id="title">OpenClaw<\/title>/);
+  assert.doesNotMatch(icon, /<desc[\s>]/);
+});

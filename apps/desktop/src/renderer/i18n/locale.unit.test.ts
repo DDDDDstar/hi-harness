@@ -141,6 +141,8 @@ test('named desktop destinations and brand labels use their canonical spelling',
     assert.equal(en[key], 'Main Chat');
   assert.equal(en['desktop.chat.modelSettingsMenu'], en['settings.nav.models'] + '…');
   assert.equal(en['settings.decisionSettings.apiKey'], 'API key');
+  assert.equal(en['settings.harnessSettings.currentRuntime'], 'Current runtime');
+  assert.equal(en['settings.harnessSettings.setRuntime'], 'Set as runtime');
 });
 
 test('device and usage labels follow the app language while external titles remain unchanged', (context) => {

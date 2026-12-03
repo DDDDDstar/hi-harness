@@ -1,14 +1,19 @@
+import type { MessageKey } from '../../i18n/locale-messages.js';
 import { t } from '../../i18n/locale.js';
 import type { Task } from '@hh/contracts';
 
 export const taskStatusOrder = ['awaiting_confirmation', 'open', 'done', 'closed'] as const;
-export const taskStatusLabels: Record<Task['state'], string> = {
-  awaiting_confirmation: t('desktop.task.awaiting'),
-  open: t('desktop.task.todo'),
-  in_progress: t('desktop.task.inProgress'),
-  done: t('desktop.task.completed'),
-  closed: t('desktop.task.closed'),
+const taskStatusKeys: Record<Task['state'], MessageKey> = {
+  awaiting_confirmation: 'desktop.task.awaiting',
+  open: 'desktop.task.todo',
+  in_progress: 'desktop.task.inProgress',
+  done: 'desktop.task.completed',
+  closed: 'desktop.task.closed',
 };
+
+export function taskStatusLabel(state: Task['state']) {
+  return t(taskStatusKeys[state]);
+}
 
 /** Started tasks remain visible in Pending until the product exposes a separate progress group. */
 export function taskDisplayState(state: Task['state']) {
@@ -16,10 +21,10 @@ export function taskDisplayState(state: Task['state']) {
 }
 
 export const taskFilters = [
-  { id: 'needs_me', label: t('desktop.task.needsMe') },
-  { id: 'human', label: t('desktop.task.mine') },
-  { id: 'agent', label: t('desktop.task.assistant') },
-  { id: 'all', label: t('desktop.task.all') },
+  { id: 'needs_me', labelKey: 'desktop.task.needsMe' },
+  { id: 'human', labelKey: 'desktop.task.mine' },
+  { id: 'agent', labelKey: 'desktop.task.assistant' },
+  { id: 'all', labelKey: 'desktop.task.all' },
 ] as const;
 export type TaskFilter = (typeof taskFilters)[number]['id'];
 export const itemTaskGroups = ['open', 'done', 'closed'] as const;

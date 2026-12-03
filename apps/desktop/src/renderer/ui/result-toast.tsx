@@ -70,6 +70,7 @@ type FeedbackProps = {
   timeout?: number;
   onDismiss?: () => void;
   id?: string;
+  event?: object;
 };
 
 export function FeedbackToast({
@@ -81,6 +82,7 @@ export function FeedbackToast({
   timeout = 5000,
   onDismiss,
   id,
+  event,
 }: FeedbackProps) {
   const marker = useRef<HTMLSpanElement>(null);
   const entry = useRef<{ region: Region; key: string } | undefined>(undefined);
@@ -95,11 +97,11 @@ export function FeedbackToast({
     latest.current = { content, onDismiss };
     if (entry.current) entry.current.region.queue.update(entry.current.key, content);
   }, [children, blocking, tone, description, action, onDismiss]);
-  // New text is a new notification. Renders of the same notice only refresh its actions.
-  const message = typeof children === 'string' ? children : Boolean(children);
+  // An explicit event can update its copy without restarting its lifetime.
+  const identity = event ?? (typeof children === 'string' ? children : Boolean(children));
   useLayoutEffect(() => {
     const node = marker.current?.parentElement;
-    if (!node || !message) return;
+    if (!node || !identity) return;
     const host =
       node.closest<HTMLElement>('dialog, .chat-runtime-toast') ?? node.ownerDocument.body;
     let active = true;
@@ -134,7 +136,7 @@ export function FeedbackToast({
       observer.disconnect();
       remove();
     };
-  }, [message, blocking, tone, timeout]);
+  }, [identity, blocking, tone, timeout]);
   return (
     <span ref={marker} hidden id={id}>
       {id ? children : null}

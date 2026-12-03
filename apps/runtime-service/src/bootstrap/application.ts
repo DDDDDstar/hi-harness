@@ -9,7 +9,11 @@ import { createDesktopGoals } from './goals/desktop-goals.js';
 import { createGoalWorkspace, type GoalMutationHooks } from '@hh/goals';
 import { runHarnessInference } from '@hh/execution';
 import { createAttentionReader } from '@hh/notifications';
-import { withMemoryRead } from './memory/memory-read.js';
+import {
+  createIssuedMemoryEvidence,
+  withMemoryRead,
+  type LocalMemoryReader,
+} from './memory/memory-read.js';
 import {
   createModelUsageService,
   createBackgroundBudgetService,
@@ -640,9 +644,25 @@ async function startWithProvider(
   let taskNudge: TaskNudgeService | undefined;
   let resumeTaskConfirmations: ((context: RequestContext) => Promise<void>) | undefined;
   let memoryProcessing: ReturnType<typeof createMemoryProcessing> | undefined;
-  let localMemoryReader: Pick<import('@hh/memory').MemoryService, 'get'> | undefined;
-  const memoryTools = withMemoryRead(plugins.tools, () => localMemoryReader);
+  let localMemoryReader: LocalMemoryReader | undefined;
   let sourceTools: ToolService | undefined;
+  const memoryEvidence = createIssuedMemoryEvidence(() => localMemoryReader);
+  const memoryTools = withMemoryRead(
+    plugins.tools,
+    () => localMemoryReader,
+    {
+      getConversation: (context, id) => conversations.get(context, id),
+      goals: storage.goals,
+      evidence: memoryEvidence,
+    },
+    dependencies.verifyLocalMemorySource
+      ? {
+          verify: dependencies.verifyLocalMemorySource,
+          events: () => processing?.events,
+          sources: () => sourceTools,
+        }
+      : undefined,
+  );
   try {
     execution =
       dependencies.execution ??
@@ -883,6 +903,7 @@ async function startWithProvider(
         config.runtimeConfigPath,
         {
           storage: hookedStorage,
+          memoryEvidence,
           defaultInference,
           deviceEnvironmentFile,
           ...(compiler ? { context: compiler } : {}),
@@ -2033,7 +2054,6 @@ async function startWithProvider(
             },
           }
         : undefined;
-    localMemoryReader = publishedMemoryStore;
     const memoryWikiService = async (context: RequestContext) =>
       createMemoryGenerationService(hookedStorage, memoryModel, {
         usage: modelUsage,
@@ -2044,6 +2064,8 @@ async function startWithProvider(
     const memoryWikiReader = createMemoryGenerationService(hookedStorage, memoryModel, {
       ...(projection ? { recallProjection: projection } : {}),
     });
+    if (publishedMemoryStore && projection)
+      localMemoryReader = { store: publishedMemoryStore, projection, generated: memoryWikiReader };
     scopedPreferenceRules = memoryWikiReader.scopedPreferences;
     const profileFiles: GatewayMemory = {
       async read(context, file) {
@@ -2100,7 +2122,11 @@ async function startWithProvider(
       const query = Array.from(input.trigger.text.trim()).slice(0, 4096).join('');
       if (!query || !publishedMemoryStore) return undefined;
       if (!embedding && fallbackMinSimilarity !== undefined) return undefined;
-      const mode = embedding ? 'vector' : 'keyword';
+      const mode = !embedding
+        ? 'keyword'
+        : fallbackMinSimilarity === undefined
+          ? 'hybrid'
+          : 'vector';
       try {
         // A short follow-up ("发布", "把 id 给我") only makes sense next to what came just before it.
         const previous = input.messages.filter((message) => message.seq < input.trigger.seq).at(-1);
@@ -2109,6 +2135,8 @@ async function startWithProvider(
           query,
           ...(recent && fallbackMinSimilarity === undefined ? { context: recent } : {}),
           mode,
+          // Foreground recall must not wait on graph model availability.
+          ...(mode === 'hybrid' ? { includeGraph: false } : {}),
           ...(fallbackMinSimilarity === undefined
             ? { topK: 5 }
             : { topK: 1, minVectorScore: fallbackMinSimilarity }),
@@ -2120,10 +2148,16 @@ async function startWithProvider(
         const items = projection
           ? await projection.filterForConversation(context, result.items, input.conversation)
           : result.items;
+        const reason =
+          mode === 'hybrid'
+            ? Object.values(result.channels).find(
+                (channel) => channel.state !== 'not_requested' && channel.reason,
+              )?.reason
+            : result.channels[mode].reason;
         return {
           source: 'pa',
           partial: result.partial,
-          ...(result.channels[mode].reason ? { reason: result.channels[mode].reason } : {}),
+          ...(reason ? { reason } : {}),
           items: items.map((item) => ({
             ...(item.title ? { title: item.title } : {}),
             content: item.content,
@@ -2139,10 +2173,7 @@ async function startWithProvider(
           source: 'pa',
           items: [],
           partial: true,
-          reason:
-            mode === 'vector'
-              ? 'local_vector_recall_unavailable'
-              : 'local_keyword_recall_unavailable',
+          reason: `local_${mode}_recall_unavailable`,
         };
       }
     };

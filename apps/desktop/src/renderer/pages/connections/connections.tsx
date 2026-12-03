@@ -1039,13 +1039,6 @@ export function ConnectionsPanel({
                             </div>
                           </section>
                           <NotificationApplicationList
-                            diskAccess={
-                              deviceState === 'ready' || deviceState === 'offline'
-                                ? 'granted'
-                                : needsPermission(selected)
-                                  ? 'required'
-                                  : 'unavailable'
-                            }
                             onSaved={(count) => {
                               if (cache.device) {
                                 cache.device = { ...cache.device, selectedApplications: count };
@@ -1201,7 +1194,8 @@ export function ConnectionsPanel({
                           {t('settings.connections.thisSystemUsesAnUnsupported')}
                         </FeedbackToast>
                       )}
-                      {localDevice(selected) &&
+                      {!onboarding &&
+                        localDevice(selected) &&
                         deviceState === 'offline' &&
                         selected.state === 'connected' && (
                           <FeedbackToast blocking>

@@ -61,6 +61,7 @@ final class NotificationSubscriptions {
     }
 
     private func save(_ next: [String: Application]) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try JSONEncoder().encode(next).write(to: file, options: .atomic)
         applications = next
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)

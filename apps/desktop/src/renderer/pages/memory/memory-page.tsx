@@ -18,7 +18,7 @@ import { MemoryPanel } from './memory-panel.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import {
   memoryTypeFilterOptions,
-  memoryTypeLabels,
+  memoryTypeLabel,
   memoryTypeOptions,
   type MemoryTypeFilter,
 } from './memory-type-options.js';
@@ -26,20 +26,42 @@ import { UiSelect } from '../../ui/ui-select.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 
 const certaintyLabels = {
-  reported: t('desktop.memory.reported'),
-  confirmed: t('desktop.memory.confirmation'),
-  inferred: t('desktop.memory.inference'),
+  get reported() {
+    return t('desktop.memory.reported');
+  },
+  get confirmed() {
+    return t('desktop.memory.confirmation');
+  },
+  get inferred() {
+    return t('desktop.memory.inference');
+  },
 } as const;
 const scopeLabels = {
-  user: t('desktop.memory.personal'),
-  workspace: t('desktop.memory.workspace'),
-  session: t('desktop.memory.conversation'),
+  get user() {
+    return t('desktop.memory.personal');
+  },
+  get workspace() {
+    return t('desktop.memory.workspace');
+  },
+  get session() {
+    return t('desktop.memory.conversation');
+  },
 } as const;
 const pageLimit = 20;
 
 const searchModes = [
-  { value: 'text', label: t('desktop.memory.keyword') },
-  { value: 'similar', label: t('desktop.memory.similar') },
+  {
+    value: 'text',
+    get label() {
+      return t('desktop.memory.keyword');
+    },
+  },
+  {
+    value: 'similar',
+    get label() {
+      return t('desktop.memory.similar');
+    },
+  },
 ] as const;
 type SearchMode = (typeof searchModes)[number]['value'];
 type MemoryFields = Pick<MemoryEntryInput, 'type' | 'title' | 'content'>;
@@ -380,11 +402,11 @@ function MemoryEntries() {
         disallowEmptySelection
         selectedKeys={[typeFilter]}
         onSelectionChange={(keys) => {
-          const next = memoryTypeFilterOptions.find(({ value }) => keys.has(value));
+          const next = memoryTypeFilterOptions().find(({ value }) => keys.has(value));
           if (next && next.value !== typeFilter) switchType(next.value as MemoryTypeFilter);
         }}
       >
-        {memoryTypeFilterOptions.map(({ value, label }) => (
+        {memoryTypeFilterOptions().map(({ value, label }) => (
           <ToggleButton
             id={value}
             key={value}
@@ -461,14 +483,14 @@ function MemoryEntries() {
               className="memory-entry"
               aria-label={t('desktop.memory.open', {
                 title: String(entry.title),
-                type: String(memoryTypeLabels[entry.type]),
+                type: String(memoryTypeLabel(entry.type)),
               })}
               aria-haspopup="dialog"
               onClick={(event) => void openDetail(entry, event.currentTarget)}
             >
               <strong>{entry.title}</strong>
               <span className="memory-entry-meta">
-                {memoryTypeLabels[entry.type]}
+                {memoryTypeLabel(entry.type)}
                 {entry.type === 'user' &&
                   entry.certainty === 'inferred' &&
                   ' · ' + t('desktop.memory.inferredPreference')}{' '}
@@ -655,7 +677,7 @@ function MemoryDetail({
           <header className="memory-detail-head">
             <div>
               <p className="memory-detail-kicker">
-                {memoryTypeLabels[entry.type]} · {scopeLabels[entry.applicability]}
+                {memoryTypeLabel(entry.type)} · {scopeLabels[entry.applicability]}
               </p>
               <h2 tabIndex={-1}>{entry.title}</h2>
             </div>
@@ -898,7 +920,7 @@ function MemoryEdit({
             label={t('desktop.memory.type')}
             accessibleLabel={t('desktop.memory.typeLabel')}
             value={form.type}
-            options={memoryTypeOptions}
+            options={memoryTypeOptions()}
             disabled={busy}
             onChange={(value) => setForm({ ...form, type: value as MemoryFields['type'] })}
           />

@@ -2,6 +2,8 @@ import { testDirectory } from '../support/test-directory.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openSqliteStorage } from '../../packages/storage/dist/index.js';
+import { createGoalToolService } from '../../packages/tools/dist/index.js';
+import { createIssuedMemoryEvidence } from '../../apps/runtime-service/dist/bootstrap/memory/memory-read.js';
 
 const goalInput = {
   ownerPrincipalId: 'synthetic-user',
@@ -138,3 +140,179 @@ test('Progress is durable, scoped and deduplicated across connections; paging lo
 });
 
 const testScope = { tenantId: 'default', accountId: 'default', agentId: 'default' };
+
+test('Memory insight evidence deduplicates across triggers and storage reopen within the owning Goal', async (t) => {
+  const { root, storage } = await fixture(t);
+  const goal = await storage.goals.create(testScope, goalInput);
+  const sibling = await storage.goals.create(testScope, goalInput);
+  const goalConversationId = 'goal-conversation';
+  const siblingConversationId = 'sibling-conversation';
+  const context = { scope: testScope, principalId: goalInput.ownerPrincipalId };
+  const initial = {
+    goalId: goal.goalId,
+    summary: 'Launch threshold changed ahead of review',
+    content: 'Confirm the exception and rollback ownership before approval.',
+    evidenceRefs: ['https://example.com/retrospective', 'https://example.com/current-review'],
+    dedupeEvidence: ['source:review', 'generated:retro'],
+  };
+  // Keys memory_search_local handed to this Goal in each run that searched; the sibling Goal
+  // received none, and the stale run did not search again.
+  const issued = new Set(['source:review', 'source:review-revised', 'generated:retro']);
+  const invoke = (handle, runId, conversationId, input = initial, caller = context) =>
+    createGoalToolService(handle, {
+      issuedEvidence: async (_request, goalId, runId, keys) =>
+        goalId === goal.goalId && runId !== 'stale-run' && keys.every((key) => issued.has(key)),
+      async taskOwner(_request, origin) {
+        if (origin.conversationId === goalConversationId) return { goalId: goal.goalId };
+        if (origin.conversationId === siblingConversationId) return { goalId: sibling.goalId };
+        return { conversationId: origin.conversationId };
+      },
+    }).invoke(caller, {
+      name: 'goals_publish_progress',
+      runId,
+      callId: 'progress',
+      input,
+      ...(conversationId && { origin: { runId, conversationId, goalSession: true } }),
+    });
+
+  assert.equal((await invoke(storage, 'unmanaged', null)).output.error, 'managed_run_required');
+  assert.equal(
+    (await invoke(storage, 'cross-goal', siblingConversationId)).output.error,
+    'not_found',
+  );
+  assert.equal(
+    (
+      await invoke(storage, 'other-owner', goalConversationId, initial, {
+        ...context,
+        principalId: 'other',
+      })
+    ).output.error,
+    'not_found',
+  );
+  assert.equal(
+    (await invoke(storage, 'force', goalConversationId, { ...initial, force: true })).output.error,
+    'invalid_input',
+  );
+  assert.equal(
+    (await invoke(storage, 'no-links', goalConversationId, { ...initial, evidenceRefs: [] })).output
+      .error,
+    'invalid_input',
+  );
+  assert.equal(
+    (
+      await invoke(storage, 'duplicate-ids', goalConversationId, {
+        ...initial,
+        dedupeEvidence: ['review', ' review '],
+      })
+    ).output.error,
+    'invalid_input',
+  );
+  assert.equal(
+    (
+      await invoke(storage, 'invented-ids', goalConversationId, {
+        ...initial,
+        dedupeEvidence: ['source:review', 'retro-doc'],
+      })
+    ).output.error,
+    'evidence_not_issued',
+  );
+  assert.equal(
+    (await invoke(storage, 'stale-run', goalConversationId)).output.error,
+    'evidence_not_issued',
+  );
+  const first = await invoke(storage, 'event-run', goalConversationId);
+  assert.equal(first.output.status, 'created');
+  await storage.close();
+  const reopened = await openSqliteStorage({ dataRoot: root });
+  t.after(() => reopened.close());
+  const replay = await invoke(reopened, 'schedule-run', goalConversationId, {
+    ...initial,
+    summary: 'Same evidence, different wording',
+    dedupeEvidence: [...initial.dedupeEvidence].reverse(),
+  });
+  assert.equal(replay.output.status, 'duplicate');
+  assert.equal(replay.output.progress.progressId, first.output.progress.progressId);
+  const changed = await invoke(reopened, 'event-revised', goalConversationId, {
+    ...initial,
+    dedupeEvidence: ['source:review-revised', 'generated:retro'],
+  });
+  assert.equal(changed.output.status, 'created');
+  assert.equal(
+    (await reopened.goalProgress.feed(testScope, context.principalId, { limit: 10 })).items.length,
+    2,
+  );
+  await reopened.goals.update(testScope, {
+    goalId: goal.goalId,
+    expectedRevision: goal.revision,
+    patch: { state: 'paused' },
+  });
+  assert.equal(
+    (await invoke(reopened, 'paused', goalConversationId)).output.error,
+    'invalid_transition',
+  );
+});
+
+test('Goal progress takes one search’s keys at their recalled revision; a re-search after an update dedupes', async (t) => {
+  const { storage } = await fixture(t);
+  const goal = await storage.goals.create(testScope, goalInput);
+  const context = { scope: testScope, principalId: goalInput.ownerPrincipalId };
+  const runId = 'history-run';
+  const source = 'source:verified';
+  const memoryId = 'generated:history';
+  let revision = 1;
+  const evidence = createIssuedMemoryEvidence(() => ({
+    generated: { get: async () => ({ revision }) },
+  }));
+  // What memory_search_local issues for the verified source and its current generated candidate.
+  const search = () =>
+    evidence.issue(context, goal.goalId, runId, {
+      sourceKey: source,
+      history: new Map([[memoryId, revision]]),
+    });
+  evidence.issue(context, goal.goalId, runId, {
+    sourceKey: source,
+    history: new Map([
+      ['h-a', undefined],
+      ['h-b', undefined],
+    ]),
+  });
+  search();
+  const tool = createGoalToolService(storage, {
+    taskOwner: async () => ({ goalId: goal.goalId }),
+    issuedEvidence: evidence.has,
+  });
+  let call = 0;
+  const publish = async (keys) =>
+    (
+      await tool.invoke(context, {
+        name: 'goals_publish_progress',
+        callId: 'publish-' + ++call,
+        runId,
+        origin: { conversationId: 'goal', runId, goalSession: true },
+        input: {
+          goalId: goal.goalId,
+          summary: 'Rollout evidence changed',
+          content: 'Check the decision against the verified earlier release.',
+          evidenceRefs: ['https://example.invalid/current', 'https://example.invalid/history'],
+          dedupeEvidence: keys,
+        },
+      })
+    ).output;
+
+  assert.equal((await publish(['h-a', 'h-b'])).error, 'evidence_not_issued');
+  assert.equal((await publish([source, 'h-a', memoryId])).error, 'evidence_not_issued');
+  assert.equal((await publish([memoryId, source])).status, 'created');
+  // Updated after the search: publishing waits for a search that saw the update, which then
+  // matches the insight already delivered instead of alerting again.
+  revision = 2;
+  assert.equal((await publish([source, memoryId])).error, 'evidence_not_issued');
+  search();
+  assert.equal((await publish([source, memoryId])).status, 'duplicate');
+  assert.equal((await publish([source, 'h-a', 'h-b'])).status, 'created');
+  const feed = await storage.goalProgress.list(
+    testScope,
+    { type: 'goal', id: goal.goalId },
+    { limit: 20 },
+  );
+  assert.equal(feed.items.length, 2);
+});

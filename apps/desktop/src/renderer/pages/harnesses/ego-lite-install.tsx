@@ -29,26 +29,54 @@ async function egoLite(method: Method) {
 }
 
 const labels = {
-  egoLiteStatus: t('settings.egoLiteInstall.checking'),
-  egoLiteInstall: t('settings.egoLiteInstall.installing'),
-  egoLiteOpen: t('settings.egoLiteInstall.opening'),
+  get egoLiteStatus() {
+    return t('settings.egoLiteInstall.checking');
+  },
+  get egoLiteInstall() {
+    return t('settings.egoLiteInstall.installing');
+  },
+  get egoLiteOpen() {
+    return t('settings.egoLiteInstall.opening');
+  },
 };
 const failures = {
-  egoLiteStatus: t('settings.egoLiteInstall.couldNotVerifyTheEgo'),
-  egoLiteInstall: t('settings.egoLiteInstall.installationDidNotCompleteTry'),
-  egoLiteOpen: t('settings.egoLiteInstall.couldNotOpenEgoLite'),
+  get egoLiteStatus() {
+    return t('settings.egoLiteInstall.couldNotVerifyTheEgo');
+  },
+  get egoLiteInstall() {
+    return t('settings.egoLiteInstall.installationDidNotCompleteTry');
+  },
+  get egoLiteOpen() {
+    return t('settings.egoLiteInstall.couldNotOpenEgoLite');
+  },
 };
 const actions = {
-  notInstalled: t('settings.egoLiteInstall.installEgoLite'),
-  needsSetup: t('settings.egoLiteInstall.openAndFinishSetup'),
-  needsOpen: t('settings.egoLiteInstall.openBrowser'),
-  ready: t('settings.egoLiteInstall.openBrowser'),
+  get notInstalled() {
+    return t('settings.egoLiteInstall.installEgoLite');
+  },
+  get needsSetup() {
+    return t('settings.egoLiteInstall.openAndFinishSetup');
+  },
+  get needsOpen() {
+    return t('settings.egoLiteInstall.openBrowser');
+  },
+  get ready() {
+    return t('settings.egoLiteInstall.openBrowser');
+  },
 };
 const statuses = {
-  notInstalled: t('settings.egoLiteInstall.installationLeavesTheBrowserClosed'),
-  needsSetup: t('settings.egoLiteInstall.installedChooseSetUpLater'),
-  needsOpen: t('settings.egoLiteInstall.installedOpenTheBrowserTo'),
-  ready: t('settings.egoLiteInstall.ready'),
+  get notInstalled() {
+    return t('settings.egoLiteInstall.installationLeavesTheBrowserClosed');
+  },
+  get needsSetup() {
+    return t('settings.egoLiteInstall.installedChooseSetUpLater');
+  },
+  get needsOpen() {
+    return t('settings.egoLiteInstall.installedOpenTheBrowserTo');
+  },
+  get ready() {
+    return t('settings.egoLiteInstall.ready');
+  },
 };
 
 export function WindowsEgoLiteNotice({

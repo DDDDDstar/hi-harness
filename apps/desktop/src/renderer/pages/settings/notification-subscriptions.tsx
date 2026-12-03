@@ -13,14 +13,7 @@ import {
 } from '../../host/native-channels.js';
 
 /** The installed device capability supplies the app picker and owns its preferences. */
-export function NotificationApplicationList({
-  diskAccess,
-  onSaved,
-}: {
-  diskAccess: 'granted' | 'required' | 'unavailable';
-  onSaved(count: number): void;
-}) {
-  const [showPermissionNotice, setShowPermissionNotice] = useState(false);
+export function NotificationApplicationList({ onSaved }: { onSaved(count: number): void }) {
   const [subscriptions, setSubscriptions] = useState<NotificationSubscriptions>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,26 +65,12 @@ export function NotificationApplicationList({
         <button
           className="notification-add"
           type="button"
-          disabled={
-            busy || diskAccess === 'unavailable' || (diskAccess === 'granted' && !subscriptions)
-          }
-          aria-disabled={diskAccess === 'required' || undefined}
-          onClick={() => {
-            if (diskAccess === 'required') {
-              setShowPermissionNotice(true);
-              return;
-            }
-            void save(addNotificationApplication);
-          }}
+          disabled={busy || !subscriptions}
+          onClick={() => void save(addNotificationApplication)}
         >
           {t('settings.notificationSubscriptions.addApp')}
         </button>
       </div>
-      {diskAccess === 'required' && showPermissionNotice && (
-        <FeedbackToast blocking onDismiss={() => setShowPermissionNotice(false)}>
-          {t('settings.notificationSubscriptions.grantDiskAccessFirst')}
-        </FeedbackToast>
-      )}
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       {!subscriptions && !error && (
         <p role="status">

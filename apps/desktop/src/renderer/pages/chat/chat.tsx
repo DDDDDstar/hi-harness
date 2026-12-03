@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../i18n/locale-messages.js';
 import {
   appendDraftText,
   applyPrefill,
@@ -162,59 +163,59 @@ function ApprovalDetails({ kind, details }: { kind: string; details: unknown }) 
 }
 const permissionLabels = {
   ask: {
-    name: t('desktop.chat.requestApproval'),
+    name: 'desktop.chat.requestApproval',
     icon: 'shield',
-    hint: t('desktop.chat.requestApprovalHint'),
+    hint: 'desktop.chat.requestApprovalHint',
   },
   auto: {
-    name: t('desktop.chat.approveForMe'),
+    name: 'desktop.chat.approveForMe',
     icon: 'shield-check',
-    hint: t('desktop.chat.approveForMeHint'),
+    hint: 'desktop.chat.approveForMeHint',
   },
   full: {
-    name: t('desktop.chat.fullAccess'),
+    name: 'desktop.chat.fullAccess',
     icon: 'shield-alert',
-    hint: t('desktop.chat.fullAccessHint'),
+    hint: 'desktop.chat.fullAccessHint',
   },
 } as const;
 const labels = {
-  queued: t('desktop.chat.waiting'),
-  starting: t('desktop.chat.preparing'),
-  running: t('desktop.chat.processing'),
-  awaiting_approval: t('desktop.chat.waitingApproval'),
-  succeeded: t('desktop.chat.finished'),
-  failed: t('desktop.chat.runFailed'),
-  cancelled: t('desktop.chat.stopped'),
-  unknown_outcome: t('desktop.chat.incompleteOutcome'),
+  queued: 'desktop.chat.waiting',
+  starting: 'desktop.chat.preparing',
+  running: 'desktop.chat.processing',
+  awaiting_approval: 'desktop.chat.waitingApproval',
+  succeeded: 'desktop.chat.finished',
+  failed: 'desktop.chat.runFailed',
+  cancelled: 'desktop.chat.stopped',
+  unknown_outcome: 'desktop.chat.incompleteOutcome',
+} as const;
+const failureMessages: Record<RuntimeFailureReason, MessageKey> = {
+  model_quota_exhausted: 'desktop.chat.quota',
+  model_authorization_failed: 'desktop.chat.authorization',
+  model_rate_limited: 'desktop.chat.rateLimit',
+  model_tools_require_responses: 'desktop.chat.modelToolsRequireResponses',
+  model_tool_regex_unsupported: 'desktop.chat.modelToolRegexUnsupported',
+  model_tool_schema_invalid: 'desktop.chat.modelToolSchemaInvalid',
+  model_request_rejected: 'desktop.chat.modelRequestRejected',
+  model_context_exceeded: 'desktop.chat.contextLength',
+  model_service_unavailable: 'desktop.chat.modelUnavailable',
+  runtime_preparation_failed: 'desktop.chat.preparationFailed',
+  background_start_expired: 'desktop.chat.deadlineMissed',
+  runtime_session_busy: 'desktop.chat.codexBusy',
+  runtime_rejected: 'desktop.chat.runtimeRejected',
+  runtime_session_validation_unavailable: 'desktop.chat.sessionScopeUnconfirmed',
+  runtime_failed: 'desktop.chat.runtimeFailed',
+  runtime_timeout: 'desktop.chat.runtimeTimeout',
+  runtime_wake_interrupted: 'desktop.chat.incompleteOutcome',
+  runtime_connection_lost: 'desktop.chat.incompleteOutcome',
 };
-const failureMessages: Record<RuntimeFailureReason, string> = {
-  model_quota_exhausted: t('desktop.chat.quota'),
-  model_authorization_failed: t('desktop.chat.authorization'),
-  model_rate_limited: t('desktop.chat.rateLimit'),
-  model_tools_require_responses: t('desktop.chat.modelToolsRequireResponses'),
-  model_tool_regex_unsupported: t('desktop.chat.modelToolRegexUnsupported'),
-  model_tool_schema_invalid: t('desktop.chat.modelToolSchemaInvalid'),
-  model_request_rejected: t('desktop.chat.modelRequestRejected'),
-  model_context_exceeded: t('desktop.chat.contextLength'),
-  model_service_unavailable: t('desktop.chat.modelUnavailable'),
-  runtime_preparation_failed: t('desktop.chat.preparationFailed'),
-  background_start_expired: t('desktop.chat.deadlineMissed'),
-  runtime_session_busy: t('desktop.chat.codexBusy'),
-  runtime_rejected: t('desktop.chat.runtimeRejected'),
-  runtime_session_validation_unavailable: t('desktop.chat.sessionScopeUnconfirmed'),
-  runtime_failed: t('desktop.chat.runtimeFailed'),
-  runtime_timeout: t('desktop.chat.runtimeTimeout'),
-  runtime_wake_interrupted: t('desktop.chat.incompleteOutcome'),
-  runtime_connection_lost: t('desktop.chat.incompleteOutcome'),
-};
-const deliveryErrors: Record<string, string> = {
-  invalid_request: t('desktop.chat.invalidMessage'),
-  too_large: t('desktop.chat.messageTooLarge'),
-  unauthenticated: t('desktop.chat.signInExpired'),
-  forbidden: t('desktop.chat.sendForbidden'),
-  not_found: t('desktop.chat.chatMissing'),
-  conflict: t('desktop.chat.sendConflict'),
-  rate_limited: t('desktop.chat.sendRateLimited'),
+const deliveryErrors: Record<string, MessageKey> = {
+  invalid_request: 'desktop.chat.invalidMessage',
+  too_large: 'desktop.chat.messageTooLarge',
+  unauthenticated: 'desktop.chat.signInExpired',
+  forbidden: 'desktop.chat.sendForbidden',
+  not_found: 'desktop.chat.chatMissing',
+  conflict: 'desktop.chat.sendConflict',
+  rate_limited: 'desktop.chat.sendRateLimited',
 };
 type SubmittedMessage = {
   conversationId: string;
@@ -226,14 +227,35 @@ const active = (
   chat?: ChatSnapshot,
 ): chat is ChatSnapshot & { status: 'starting' | 'running' | 'awaiting_approval' } =>
   Boolean(chat && ['starting', 'running', 'awaiting_approval'].includes(chat.status));
-const runStatus: Record<ConversationRunStatus, { text: string; tone: string }> = {
-  starting: { text: t('desktop.chat.queued'), tone: 'blue' },
-  running: { text: t('desktop.chat.running'), tone: 'blue' },
-  awaiting_approval: { text: t('desktop.chat.waitingApproval'), tone: 'blue' },
-  succeeded: { text: t('desktop.chat.completed'), tone: 'green' },
-  failed: { text: t('desktop.chat.failed'), tone: 'red' },
-  cancelled: { text: t('desktop.chat.canceled'), tone: 'grey' },
-  unknown_outcome: { text: t('desktop.chat.unconfirmed'), tone: 'grey' },
+const runStatus: Record<ConversationRunStatus, { text: MessageKey; tone: string }> = {
+  starting: {
+    text: 'desktop.chat.queued',
+    tone: 'blue',
+  },
+  running: {
+    text: 'desktop.chat.running',
+    tone: 'blue',
+  },
+  awaiting_approval: {
+    text: 'desktop.chat.waitingApproval',
+    tone: 'blue',
+  },
+  succeeded: {
+    text: 'desktop.chat.completed',
+    tone: 'green',
+  },
+  failed: {
+    text: 'desktop.chat.failed',
+    tone: 'red',
+  },
+  cancelled: {
+    text: 'desktop.chat.canceled',
+    tone: 'grey',
+  },
+  unknown_outcome: {
+    text: 'desktop.chat.unconfirmed',
+    tone: 'grey',
+  },
 };
 
 const runChipColors: Readonly<Record<string, 'accent' | 'success' | 'warning' | 'danger'>> = {
@@ -259,54 +281,54 @@ function RunStatusChip({ tone, label }: { tone: string; label: string }) {
   );
 }
 
-const toolLabels = new Map<string, string>([
-  ['request_output', t('desktop.timeline.reply')],
-  ['goals_create', t('desktop.chat.createGoal')],
-  ['goals_prepare_followup', t('desktop.chat.planFollowup')],
-  ['goals_confirm_followup', t('desktop.chat.startFollowup')],
-  ['goals_publish_update', t('desktop.chat.publishActivity')],
-  ['goals_list', t('desktop.chat.viewGoals')],
-  ['goals_get', t('desktop.chat.viewGoalDetails')],
-  ['goals_edit', t('desktop.chat.updateGoal')],
-  ['goals_advance', t('desktop.chat.scheduleGoal')],
-  ['goals_notify', t('desktop.chat.notifyGoal')],
-  ['goals_append_progress', t('desktop.chat.recordProgress')],
-  ['goals_publish_progress', t('desktop.chat.publishReport')],
-  ['goals_list_progress', t('desktop.chat.viewProgress')],
-  ['tasks_create', t('desktop.chat.addTodo')],
-  ['tasks_list', t('desktop.chat.viewTodos')],
-  ['tasks_get', t('desktop.chat.todoDetail')],
-  ['tasks_edit', t('desktop.chat.updateTodo')],
-  ['tasks_delete', t('desktop.chat.deleteTodo')],
-  ['gmail_search', t('desktop.chat.searchEmail')],
-  ['gmail_read', t('desktop.chat.readEmail')],
-  ['gmail_send', t('desktop.chat.sendEmail')],
-  ['events_search', t('desktop.chat.findMessage')],
-  ['skill', t('desktop.chat.readSkill')],
-  ['read', t('desktop.chat.readFile')],
-  ['write', t('desktop.chat.saveFile')],
-  ['edit', t('desktop.chat.editFiles')],
-  ['fileChange', t('desktop.chat.editFiles')],
-  ['apply_patch', t('desktop.chat.editFiles')],
-  ['exec', t('desktop.chat.runCommand')],
-  ['exec_command', t('desktop.chat.runCommand')],
-  ['commandExecution', t('desktop.chat.runCommand')],
-  ['webSearch', t('desktop.chat.searchWeb')],
-  ['web_search', t('desktop.chat.searchMaterials')],
-  ['web_fetch', t('desktop.chat.readWebPage')],
+const toolLabels = new Map<string, MessageKey>([
+  ['request_output', 'desktop.timeline.reply'],
+  ['goals_create', 'desktop.chat.createGoal'],
+  ['goals_prepare_followup', 'desktop.chat.planFollowup'],
+  ['goals_confirm_followup', 'desktop.chat.startFollowup'],
+  ['goals_publish_update', 'desktop.chat.publishActivity'],
+  ['goals_list', 'desktop.chat.viewGoals'],
+  ['goals_get', 'desktop.chat.viewGoalDetails'],
+  ['goals_edit', 'desktop.chat.updateGoal'],
+  ['goals_advance', 'desktop.chat.scheduleGoal'],
+  ['goals_notify', 'desktop.chat.notifyGoal'],
+  ['goals_append_progress', 'desktop.chat.recordProgress'],
+  ['goals_publish_progress', 'desktop.chat.publishReport'],
+  ['goals_list_progress', 'desktop.chat.viewProgress'],
+  ['tasks_create', 'desktop.chat.addTodo'],
+  ['tasks_list', 'desktop.chat.viewTodos'],
+  ['tasks_get', 'desktop.chat.todoDetail'],
+  ['tasks_edit', 'desktop.chat.updateTodo'],
+  ['tasks_delete', 'desktop.chat.deleteTodo'],
+  ['gmail_search', 'desktop.chat.searchEmail'],
+  ['gmail_read', 'desktop.chat.readEmail'],
+  ['gmail_send', 'desktop.chat.sendEmail'],
+  ['events_search', 'desktop.chat.findMessage'],
+  ['skill', 'desktop.chat.readSkill'],
+  ['read', 'desktop.chat.readFile'],
+  ['write', 'desktop.chat.saveFile'],
+  ['edit', 'desktop.chat.editFiles'],
+  ['fileChange', 'desktop.chat.editFiles'],
+  ['apply_patch', 'desktop.chat.editFiles'],
+  ['exec', 'desktop.chat.runCommand'],
+  ['exec_command', 'desktop.chat.runCommand'],
+  ['commandExecution', 'desktop.chat.runCommand'],
+  ['webSearch', 'desktop.chat.searchWeb'],
+  ['web_search', 'desktop.chat.searchMaterials'],
+  ['web_fetch', 'desktop.chat.readWebPage'],
 ]);
 const triggerTitles = {
-  event: t('desktop.chat.relatedMessageReceived'),
-  session: t('desktop.chat.conversationDelegation'),
-  platform: t('desktop.chat.statusUpdate'),
-};
+  event: 'desktop.chat.relatedMessageReceived',
+  session: 'desktop.chat.conversationDelegation',
+  platform: 'desktop.chat.statusUpdate',
+} as const;
 const activitySources = {
-  human: t('desktop.activity.sourceHuman'),
-  event: t('desktop.activity.sourceEvent'),
-  session: t('desktop.activity.sourceSession'),
-  platform: t('desktop.activity.sourcePlatform'),
-  goal: t('desktop.activity.sourceGoal'),
-};
+  human: 'desktop.activity.sourceHuman',
+  event: 'desktop.activity.sourceEvent',
+  session: 'desktop.activity.sourceSession',
+  platform: 'desktop.activity.sourcePlatform',
+  goal: 'desktop.activity.sourceGoal',
+} as const;
 const hm = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -356,12 +378,14 @@ function buildSteps(run: ConversationRun): Step[] {
       if (c.type === 'tool_call') {
         const result = results.get(c.callId);
         const skill = skillName(c.name, c.arguments);
+        const toolLabel = toolLabels.get(c.name);
         steps.push({
           key,
           label: skill
             ? t('desktop.chat.readNamedSkill', { skill: String(skill) })
-            : (toolLabels.get(c.name) ??
-              t('desktop.chat.runNamedAction', { action: String(c.name) })),
+            : toolLabel
+              ? t(toolLabel)
+              : t('desktop.chat.runNamedAction', { action: String(c.name) }),
           kind: 'tool',
           call: c,
           ...(result ? { result, failed: result.isError } : {}),
@@ -374,7 +398,7 @@ function buildSteps(run: ConversationRun): Step[] {
   const status = run.status;
   steps.push({
     key: 'end',
-    label: status === 'succeeded' ? t('desktop.chat.completed') : runStatus[status].text,
+    label: status === 'succeeded' ? t('desktop.chat.completed') : t(runStatus[status].text),
     kind: 'end',
     failed: status === 'failed',
     ...(final ? { text: final, final: true } : {}),
@@ -403,11 +427,11 @@ function RunStatusIcon({ status }: { status: ConversationRunStatus }) {
   );
 }
 const tagLabels = {
-  do: t('desktop.chat.needsAttention'),
-  wait: t('desktop.chat.awaitMoreInformation'),
-  record: t('desktop.chat.recordOnly'),
-  trash: t('desktop.chat.ignore'),
-};
+  do: 'desktop.chat.needsAttention',
+  wait: 'desktop.chat.awaitMoreInformation',
+  record: 'desktop.chat.recordOnly',
+  trash: 'desktop.chat.ignore',
+} as const;
 
 /** The original events behind an event-triggered Run, as decided by the event center. */
 function TriggerEvents({ batchId }: { batchId: string }) {
@@ -444,7 +468,7 @@ function TriggerEvents({ batchId }: { batchId: string }) {
               scope: t(
                 d.target.type === 'goal_session' ? 'desktop.chat.goal' : 'desktop.chat.mainChat',
               ),
-              decision: tagLabels[d.tag],
+              decision: Object.hasOwn(tagLabels, d.tag) ? t(tagLabels[d.tag]) : d.tag,
             }),
           ),
         );
@@ -533,7 +557,7 @@ export function RunModal({
           : 'neutral',
     state:
       step.kind === 'end'
-        ? st.text
+        ? t(st.text)
         : step.kind === 'tool'
           ? step.failed
             ? t('desktop.chat.failed')
@@ -554,9 +578,11 @@ export function RunModal({
   );
   const step = steps.find((item) => item.key === selectedKey) ?? initialStep;
   const failedStep = steps.filter((item) => item.failed && item.call).at(-1);
-  const failureMessage =
-    (run.failureReason && failureMessages[run.failureReason]) ??
-    (run.status === 'failed' ? failureMessages.runtime_failed : undefined);
+  const failureKey =
+    (run.failureReason && Object.hasOwn(failureMessages, run.failureReason)
+      ? failureMessages[run.failureReason]
+      : undefined) ?? (run.status === 'failed' ? failureMessages.runtime_failed : undefined);
+  const failureMessage = failureKey && t(failureKey);
   useEffect(() => {
     setSelectedKey(initialStep.key);
     setVisibleSteps(Math.max(40, steps.indexOf(initialStep) + 1));
@@ -577,7 +603,7 @@ export function RunModal({
     <>
       <header className="run-modal-head">
         {!settings && <h2 data-ui-tooltip={title}>{title}</h2>}
-        <RunStatusChip tone={st.tone} label={st.text} />
+        <RunStatusChip tone={st.tone} label={t(st.text)} />
         <div className="run-modal-actions">
           <small>{duration(run.startedAt, run.endedAt)}</small>
           {!settings && (
@@ -744,7 +770,7 @@ export function RunModal({
                 <MessageMarkdown text={displayText(step.text ?? '')} />
               ) : (
                 <>
-                  {!failureMessage && <p className="run-muted">{st.text}</p>}
+                  {!failureMessage && <p className="run-muted">{t(st.text)}</p>}
                   {failedStep && (run.status === 'unknown_outcome' || run.status === 'failed') && (
                     <p className="run-fail-note">
                       {failedStep.label}：{toolFailure(undefined, failedStep.result?.content)}
@@ -1557,7 +1583,9 @@ export function ChatView({
   const turnIds = new Set(turns.map((turn) => turn.id));
   const runTitle = (r: ConversationRunSummary) =>
     r.trigger.kind !== 'human'
-      ? triggerTitles[r.trigger.kind]
+      ? Object.hasOwn(triggerTitles, r.trigger.kind)
+        ? t(triggerTitles[r.trigger.kind])
+        : ''
       : ((
           displayMessages.find((m) => m.id === (r.trigger as { messageId: string }).messageId) ??
           displayMessages.find((m) => m.runId === r.runId && m.role === 'user')
@@ -1763,10 +1791,12 @@ export function ChatView({
   const sourceLabel = (source: NonNullable<ChatSnapshot['messages'][number]['source']>) => {
     if (source.kind === 'goal') return t('desktop.chat.fromGoalTrace');
     const summary = chat?.runs?.find((r) => r.runId === source.runId);
-    return (
-      (summary ? (triggerTitles[summary.trigger.kind as 'event' | 'session'] ?? '') : '') +
-      t('desktop.chat.viewTraceSuffix')
-    );
+    const trigger = summary?.trigger.kind;
+    const title =
+      trigger && trigger !== 'human' && Object.hasOwn(triggerTitles, trigger)
+        ? t(triggerTitles[trigger])
+        : '';
+    return title + t('desktop.chat.viewTraceSuffix');
   };
   const quoteJumpVersion = useRef(0);
   async function jumpToQuotedMessage(
@@ -2039,7 +2069,7 @@ export function ChatView({
     } catch (cause) {
       if (mounted.current && version === viewVersion.current) {
         const code = cause instanceof Error ? cause.message : '';
-        const detail = Object.hasOwn(deliveryErrors, code) ? deliveryErrors[code] : undefined;
+        const detail = Object.hasOwn(deliveryErrors, code) ? t(deliveryErrors[code]!) : undefined;
         if (!shownId) {
           if (pendingInput.current !== submission) return;
           pendingInput.current = undefined;
@@ -2279,7 +2309,7 @@ export function ChatView({
     ? chat.userInputRequests?.length
       ? t('desktop.chat.waitingForAnswer')
       : chat.status === 'awaiting_approval'
-        ? labels.awaiting_approval
+        ? t(labels.awaiting_approval)
         : connectionState === 'offline'
           ? t('desktop.chat.waitingForSync')
           : latestRunEvent?.type === 'retrying' && latestRunEvent.active
@@ -2288,9 +2318,9 @@ export function ChatView({
               ? t('desktop.chat.noNewProgress')
               : chat.status === 'running' && chat.runId && firstReplyByRun.has(chat.runId)
                 ? t('desktop.chat.continueRun')
-                : labels[chat.status]
+                : t(labels[chat.status])
     : chat?.status === 'queued'
-      ? labels.queued
+      ? t(labels.queued)
       : undefined;
   const messageList = useRef<ChatMessagesHandle>(null);
   const [composerActions, setComposerActions] = useState<HTMLDivElement | null>(null);
@@ -2639,7 +2669,7 @@ export function ChatView({
                 const status = record
                   ? localLabel(record.label)
                   : item.summary
-                    ? runStatus[item.summary.status].text
+                    ? t(runStatus[item.summary.status].text)
                     : t(held ? 'desktop.activity.held' : 'desktop.activity.handoff');
                 const tone =
                   record?.tone ?? (item.summary ? runStatus[item.summary.status].tone : 'grey');
@@ -2682,7 +2712,11 @@ export function ChatView({
                             <time dateTime={item.at}>{hm(item.at)}</time>
                           </span>
                           <span className="run-item-meta">
-                            <span>{activitySources[item.source]}</span>
+                            <span>
+                              {Object.hasOwn(activitySources, item.source)
+                                ? t(activitySources[item.source])
+                                : undefined}
+                            </span>
                             <span className={'run-item-status ' + tone}>{status}</span>
                             {!!item.summary?.toolCalls && (
                               <span>
@@ -3042,7 +3076,7 @@ export function ChatView({
               role="note"
               style={{ justifyContent: 'center' }}
             >
-              <span>{triggerTitles.event}</span>
+              <span>{t(triggerTitles.event)}</span>
             </div>
           ) : (
             <div
@@ -3205,10 +3239,12 @@ export function ChatView({
             <div className="runtime-progress" role="status">
               <strong>
                 {chat.failureReason
-                  ? failureMessages[chat.failureReason]
+                  ? Object.hasOwn(failureMessages, chat.failureReason)
+                    ? t(failureMessages[chat.failureReason])
+                    : undefined
                   : chat.status === 'failed'
                     ? t('desktop.chat.runFailedHint')
-                    : labels.unknown_outcome}
+                    : t(labels.unknown_outcome)}
               </strong>
               {toolNotice && <span>{toolNotice}</span>}
               {chat.runId && (
@@ -3456,7 +3492,7 @@ export function ChatView({
                   label={t('desktop.chat.permission', {
                     mode: String(
                       chat.permission
-                        ? permissionLabels[chat.permission].name
+                        ? t(permissionLabels[chat.permission].name)
                         : historyKind === 'codex'
                           ? t('desktop.chat.codexNativePermission')
                           : t('desktop.chat.runtimeConfiguration'),
@@ -3490,14 +3526,14 @@ export function ChatView({
                         <strong>
                           {level === 'full' && fullConfirm
                             ? t('desktop.chat.confirmEnable')
-                            : permissionLabels[level].name}
+                            : t(permissionLabels[level].name)}
                         </strong>
                         <span>
                           {level === 'full' && fullConfirm
                             ? t('desktop.chat.fullAccessEnabledHint')
                             : level === 'ask' && chat.kind === 'pi'
                               ? t('desktop.chat.askForCommandsAndEdits')
-                              : permissionLabels[level].hint}
+                              : t(permissionLabels[level].hint)}
                         </span>
                       </button>
                     ))

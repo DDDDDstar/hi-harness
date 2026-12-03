@@ -4,6 +4,7 @@ import {
   createGoalTaskService,
   type GoalTaskService,
 } from '@hh/goals';
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   ApplicationError,
@@ -215,13 +216,6 @@ async function run(
     );
   }
   const scope = context.scope;
-  const input = data as { goalId?: string };
-  if (
-    (name === 'goals_publish_progress' || name === 'goals_list_progress') &&
-    input.goalId &&
-    !(await operations.getGoal(context, input.goalId))
-  )
-    return fail('not_found');
   const taskOwner = async (): Promise<TaskOwner | null> =>
     invocation.taskOwner ??
     (invocation.origin && options.taskOwner
@@ -269,9 +263,26 @@ async function run(
       return afterChange(receipt, options.onGoalChanged, context, edited.goal.goalId);
     }
     case 'goals_publish_progress': {
-      const { goalId, force, ...input } = data as GoalToolInput<'goals_publish_progress'>;
+      const { goalId, force, dedupeEvidence, ...input } =
+        data as GoalToolInput<'goals_publish_progress'>;
+      const goal = await operations.getGoal(context, goalId);
+      if (!goal) return fail('not_found');
       const subject = { type: 'goal', id: goalId } as const;
-      const operationId = `${invocation.runId}:${invocation.callId}`;
+      let operationId = `${invocation.runId}:${invocation.callId}`;
+      if (dedupeEvidence) {
+        if (!invocation.origin || !options.taskOwner) return fail('managed_run_required');
+        const owner = await options.taskOwner(context, invocation.origin);
+        if (!('goalId' in owner) || owner.goalId !== goalId) return fail('not_found');
+        if (goal.state !== 'active') return fail('invalid_transition');
+        if (force || !input.evidenceRefs?.length) return fail('invalid_input');
+        // Keys from one search in this run, at their recalled revisions, share a fingerprint.
+        if (!(await options.issuedEvidence?.(context, goalId, invocation.runId, dedupeEvidence)))
+          return fail('evidence_not_issued');
+        const digest = createHash('sha256')
+          .update(JSON.stringify([goalId, [...dedupeEvidence].sort()]))
+          .digest('hex');
+        operationId = `memory-insight:${digest}`;
+      }
       const now = new Date();
       const window = publishWindow(now);
       // 配额检查与写入在存储内同一事务完成；force 只放开上限，仍按窗口计数。
@@ -280,7 +291,6 @@ async function run(
         {
           ...withoutUndefined(input),
           subject,
-          // 同一次工具调用重投时 runId + callId 不变，因此只记录一次。
           operationId,
           actor: { type: 'agent', id: context.principalId },
           runId: invocation.runId,
@@ -294,6 +304,7 @@ async function run(
     }
     case 'goals_list_progress': {
       const { goalId, ...page } = data as GoalToolInput<'goals_list_progress'>;
+      if (!(await operations.getGoal(context, goalId))) return fail('not_found');
       const query = withoutUndefined(page);
       const subject = { type: 'goal' as const, id: goalId };
       // 迁移前的旧进展只读保留在目标时间线，不进入动态或上下文。

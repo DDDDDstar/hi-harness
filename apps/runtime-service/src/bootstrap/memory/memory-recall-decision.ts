@@ -93,7 +93,7 @@ export async function assessRecallWithDecision(
 ): ReturnType<AssessRecall> {
   const prompt = await createPromptService().render({
     id: 'memory.relevance-decision',
-    version: '1.0.0',
+    version: '1.1.0',
     variables: {},
   });
   const { instructions, criteria } = JSON.parse(prompt.text) as {

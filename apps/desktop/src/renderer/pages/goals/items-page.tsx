@@ -3,6 +3,7 @@ import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { companionContextBridge } from '../../host/desktop-bridge.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
+import type { MessageKey } from '../../i18n/locale-messages.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useMemo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { GoalSummary, Task } from '@hh/contracts';
@@ -17,7 +18,7 @@ import {
   itemTaskGroups,
   itemTaskGroup,
   matchesTaskFilter,
-  taskStatusLabels,
+  taskStatusLabel,
   taskFilters,
   type TaskFilter,
 } from './task-status.js';
@@ -114,7 +115,7 @@ export function ItemsPage({
     done: false,
     closed: false,
   });
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ key: MessageKey; count?: number }>();
   const [savingIds, setSavingIds] = useState<readonly string[]>([]);
   const save = useRef({ active: false });
   const itemsBody = useRef<HTMLDivElement>(null);
@@ -169,7 +170,7 @@ export function ItemsPage({
   useEffect(() => {
     setSelectedId(undefined);
     setCheckedIds(new Set());
-    setNotice('');
+    setNotice(undefined);
   }, [scopeKey, active]);
 
   const actionable = filteredItems.filter(
@@ -229,7 +230,7 @@ export function ItemsPage({
     if (!entries.length || save.current.active) return;
     save.current = { active: true };
     setSavingIds(entries.map((item) => item.taskId));
-    setNotice('');
+    setNotice(undefined);
     const updated = new Map<string, Task>();
     let failed = 0;
     let notificationPending = false;
@@ -247,8 +248,8 @@ export function ItemsPage({
       page.setItems((current) => current.map((item) => updated.get(item.taskId) ?? item));
     setSelectedDetail((current) => (current && updated.get(current.taskId)) ?? current);
     setCheckedIds((current) => new Set([...current].filter((id) => !updated.has(id))));
-    if (notificationPending) setNotice(t('desktop.items.notifyFailed'));
-    if (failed) setNotice(t('desktop.items.statusUnconfirmed', { count: String(failed) }));
+    if (failed) setNotice({ key: 'desktop.items.statusUnconfirmed', count: failed });
+    else if (notificationPending) setNotice({ key: 'desktop.items.notifyFailed' });
     save.current = { active: false };
     setSavingIds([]);
     reload();
@@ -458,14 +459,21 @@ export function ItemsPage({
                       if (filter === option.id) setCheckedIds(new Set());
                     }}
                   >
-                    {option.label}
+                    {t(option.labelKey)}
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
             </div>
           </header>
           <div ref={itemsBody} tabIndex={0}>
-            {notice && <FeedbackToast>{notice}</FeedbackToast>}
+            {notice && (
+              <FeedbackToast
+                event={notice}
+                onDismiss={() => setNotice((current) => (current === notice ? undefined : current))}
+              >
+                {t(notice.key, notice.count === undefined ? undefined : { count: notice.count })}
+              </FeedbackToast>
+            )}
             {itemTaskGroups
               .filter((state) => filter !== 'needs_me' || state === 'open')
               .map((state) => {
@@ -490,7 +498,7 @@ export function ItemsPage({
                   >
                     <summary>
                       <Icon name="chevron" />
-                      {taskStatusLabels[state]}
+                      {taskStatusLabel(state)}
                       {counts && (
                         <span className="task-group-count">
                           {counts
@@ -623,8 +631,8 @@ export function ItemsPage({
               <TaskConfirmationPanel
                 key={selected.confirmation?.confirmationId}
                 task={selected}
-                onResolved={(message) => {
-                  setNotice(message);
+                onResolved={(key) => {
+                  setNotice({ key });
                   setSelectedId(undefined);
                   reload();
                 }}

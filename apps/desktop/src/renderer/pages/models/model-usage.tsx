@@ -29,12 +29,24 @@ import { DateInput } from '../../ui/date-input.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 
 const labels: Record<ModelUsageScenario, string> = {
-  main_chat: t('settings.modelUsage.mainChat'),
-  side_chat: t('settings.modelUsage.sideChat'),
-  goal_chat: t('settings.modelUsage.goalSession'),
-  event_decision: t('settings.modelUsage.eventDecision'),
-  memory_generation: t('settings.modelUsage.memoryGeneration'),
-  memory_graph: t('desktop.developerTools.memoryGraph'),
+  get main_chat() {
+    return t('settings.modelUsage.mainChat');
+  },
+  get side_chat() {
+    return t('settings.modelUsage.sideChat');
+  },
+  get goal_chat() {
+    return t('settings.modelUsage.goalSession');
+  },
+  get event_decision() {
+    return t('settings.modelUsage.eventDecision');
+  },
+  get memory_generation() {
+    return t('settings.modelUsage.memoryGeneration');
+  },
+  get memory_graph() {
+    return t('desktop.developerTools.memoryGraph');
+  },
 };
 const usageGroups = ['session', 'model'] as const;
 const usagePurposes = ['all', ...modelUsageScenarios] as const;

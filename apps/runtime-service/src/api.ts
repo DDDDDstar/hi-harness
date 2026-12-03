@@ -2,10 +2,13 @@ import type { RuntimeProfileConfiguration } from './harnesses.js';
 import type {
   AccountRequestContext,
   DataScope,
+  Event,
   JsonValue,
   ModelProviderConfig,
   ModelProviderResolver,
   RequestContext,
+  ToolOrigin,
+  ToolResult,
 } from '@hh/contracts';
 import type { ConversationContextPort, ConversationExecutionPort } from '@hh/conversations';
 import type { EnterpriseContextLoader } from '@hh/context';
@@ -65,6 +68,20 @@ export interface RuntimeServiceDependencies {
     providerId: string;
     create(model: string): import('@hh/memory').MemoryReranker;
   };
+  /**
+   * Revalidate the current source before reading historical candidates for a Goal. Return a
+   * nonempty JSON object identifying the verified original and, when available, its version.
+   * Return undefined when unverified.
+   */
+  verifyLocalMemorySource?(
+    context: RequestContext,
+    input: {
+      origin: ToolOrigin;
+      source: JsonValue | undefined;
+      events: readonly Event[] | undefined;
+      readSource(name: string, input: JsonValue): Promise<ToolResult>;
+    },
+  ): Promise<Record<string, JsonValue> | undefined>;
   /** Install conversation tools and projections supplied by the distribution. */
   createConversationIntegration?(ports: {
     storage: StorageService;

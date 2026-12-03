@@ -58,14 +58,30 @@ const activity: ActivityClient = nativeDesktop
   : ingestionClient;
 const supportsActivity = nativeDesktop || Boolean(windowsHost());
 const errors: Record<string, string> = {
-  native_required: t('settings.ingestion.openHhOnYourDesktop'),
-  service_unavailable: t('settings.ingestion.startTheLocalServiceTo'),
-  unauthenticated: t('settings.ingestion.desktopConnectionAuthenticationFailedCheck'),
-  unauthorized: t('settings.ingestion.sourceAuthorizationFailedCheckPermissions'),
-  gateway_http_401: t('settings.ingestion.accessWasDeniedCheckThe'),
-  gateway_http_404: t('settings.ingestion.configureAnIngestionSourceAnd'),
-  gateway_http_409: t('settings.ingestion.couldNotPerformThisAction'),
-  gateway_http_503: t('settings.ingestion.theSourceServiceIsUnavailable'),
+  get native_required() {
+    return t('settings.ingestion.openHhOnYourDesktop');
+  },
+  get service_unavailable() {
+    return t('settings.ingestion.startTheLocalServiceTo');
+  },
+  get unauthenticated() {
+    return t('settings.ingestion.desktopConnectionAuthenticationFailedCheck');
+  },
+  get unauthorized() {
+    return t('settings.ingestion.sourceAuthorizationFailedCheckPermissions');
+  },
+  get gateway_http_401() {
+    return t('settings.ingestion.accessWasDeniedCheckThe');
+  },
+  get gateway_http_404() {
+    return t('settings.ingestion.configureAnIngestionSourceAnd');
+  },
+  get gateway_http_409() {
+    return t('settings.ingestion.couldNotPerformThisAction');
+  },
+  get gateway_http_503() {
+    return t('settings.ingestion.theSourceServiceIsUnavailable');
+  },
 };
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : String(error);

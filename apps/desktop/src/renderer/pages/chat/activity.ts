@@ -9,10 +9,18 @@ export function compareEvents(a: EventRecord, b: EventRecord): number {
 }
 
 export const decisionLabels = {
-  do: t('settings.activity.handedToSession'),
-  wait: t('settings.activity.waitForMoreInformation'),
-  record: t('settings.activity.recorded'),
-  trash: t('settings.activity.ignored'),
+  get do() {
+    return t('settings.activity.handedToSession');
+  },
+  get wait() {
+    return t('settings.activity.waitForMoreInformation');
+  },
+  get record() {
+    return t('settings.activity.recorded');
+  },
+  get trash() {
+    return t('settings.activity.ignored');
+  },
 };
 export const needsReceiptReview = (event: EventRecord) =>
   event.delivery?.status === 'pending' && event.delivery.reason === 'legacy_receipt_unconfirmed';

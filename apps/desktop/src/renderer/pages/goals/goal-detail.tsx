@@ -323,8 +323,8 @@ export function GoalTasks({
                     <TaskConfirmationPanel
                       key={task.confirmation?.confirmationId}
                       task={task}
-                      onResolved={(message) => {
-                        setFeedback(message);
+                      onResolved={(key) => {
+                        setFeedback(t(key));
                         onChanged();
                       }}
                     />

@@ -153,6 +153,7 @@ export async function assembleRuntime(
     onGoalCreated?: NonNullable<GoalToolServiceOptions['onGoalCreated']>;
     onGoalChanged?(context: RequestContext, goalId: string): Promise<void>;
     onTaskChanged?(context: RequestContext, taskId: string): Promise<void>;
+    memoryEvidence?: import('./memory/memory-read.js').IssuedMemoryEvidence;
     sharedProfiles?: boolean;
     harnessInstallations?: import('../api.js').RuntimeServiceDependencies['harnessInstallations'];
     backgroundSubagentRecovery?: boolean;
@@ -457,6 +458,9 @@ export async function assembleRuntime(
           onGoalCreated,
           ...(integration?.onGoalChanged ? { onGoalChanged: integration.onGoalChanged } : {}),
           ...(integration?.onTaskChanged ? { onTaskChanged: integration.onTaskChanged } : {}),
+          ...(integration?.memoryEvidence
+            ? { issuedEvidence: integration.memoryEvidence.has }
+            : {}),
           // A Goal Session's Tasks belong to its Goal; any other conversation owns its own Tasks.
           async taskOwner(request, origin) {
             const conversation = await bundle.conversations.get(request, origin.conversationId);

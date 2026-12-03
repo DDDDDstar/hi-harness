@@ -139,6 +139,15 @@ export const goalToolInputs = {
       .max(30)
       .optional()
       .describe('用户可打开核对的来源链接或文件路径；引用不等于结论已验证。'),
+    dedupeEvidence: z
+      .array(z.string().trim().min(1).max(512))
+      .min(2)
+      .max(4)
+      .refine((ids) => new Set(ids).size === ids.length, '证据标识必须各不相同')
+      .optional()
+      .describe(
+        '仅用于当前运行的目标内的记忆洞察。从本轮同一次 memory_search_local 的结果中原样选出 2–4 个：返回了 sourceKey 时必须带上它，其余为支撑结论的候选 memoryId；publishable 为 false 的候选不能使用。宿主只接受本轮发给本目标的标识，生成记忆在发布时仍须是查询时的版本，否则返回 evidence_not_issued。同一组标识重复命中只记录一次，顺序无关。另用 evidenceRefs 提供可核对的来源。不要设置 force。',
+      ),
     card: z
       .strictObject({
         title: text.max(200),

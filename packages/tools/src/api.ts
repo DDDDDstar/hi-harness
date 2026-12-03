@@ -9,6 +9,13 @@ export interface GoalToolServiceOptions extends GoalMutationHooks {
    * 未装配时 Task 工具要求调用方在 invocation.taskOwner 中显式给出（桌面目标页等可信入口）。
    */
   taskOwner?(context: RequestContext, origin: ToolOrigin): Promise<TaskOwner>;
+  /** Whether this Goal run can publish with the issued evidence keys; required by dedupeEvidence. */
+  issuedEvidence?(
+    context: RequestContext,
+    goalId: string,
+    runId: string,
+    keys: readonly string[],
+  ): Promise<boolean>;
   names?: readonly GoalToolName[];
   advance?(
     context: RequestContext,

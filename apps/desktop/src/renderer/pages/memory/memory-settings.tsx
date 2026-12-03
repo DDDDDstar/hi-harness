@@ -18,11 +18,12 @@ import type {
   RuntimeModelConfiguration,
 } from '@hh/contracts';
 
-const protocols = [
-  ['openai', t('settings.memorySettings.openaiCompatible')],
-  ['anthropic', 'Anthropic'],
-  ['google', 'Google'],
-] as const satisfies readonly (readonly [string, string])[];
+const protocols = () =>
+  [
+    ['openai', t('settings.memorySettings.openaiCompatible')],
+    ['anthropic', 'Anthropic'],
+    ['google', 'Google'],
+  ] as const satisfies readonly (readonly [string, string])[];
 
 /** 表单草稿：可选字段允许显式 undefined，便于受控输入。 */
 interface DirectDraft {
@@ -325,7 +326,7 @@ export function MemorySettingsPage() {
               label={t('settings.memorySettings.protocol')}
               accessibleLabel={t('settings.memorySettings.apiProtocol')}
               value={draft.protocol}
-              options={protocols.map(([value, label]) => ({ value, label }))}
+              options={protocols().map(([value, label]) => ({ value, label }))}
               onChange={(protocol) =>
                 setDraft({ ...draft, protocol: protocol as DirectDraft['protocol'] })
               }

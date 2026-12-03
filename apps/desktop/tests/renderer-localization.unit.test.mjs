@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const renderer = new URL('../src/renderer/', import.meta.url);
@@ -105,4 +106,63 @@ test('Desktop renderer uses locale messages for Chinese interface strings', () =
     visit(source);
   }
   assert.deepEqual(missed, [], 'Move desktop interface strings into the locale messages');
+});
+
+// This check detects direct calls to imported t() outside function bodies. It does
+// not follow aliases, callbacks, or functions invoked during module initialization.
+test('desktop renderer avoids direct module-scope calls to t()', () => {
+  const eager = [];
+  for (const entry of readdirSync(renderer, { recursive: true, withFileTypes: true })) {
+    if (
+      !entry.isFile() ||
+      !/\.[jt]sx?$/.test(entry.name) ||
+      /\.(test|d)\.[jt]sx?$/.test(entry.name)
+    )
+      continue;
+    // Only main.tsx's DEV + VITE_HH_QUESTION_PREVIEW branch imports this fixture.
+    if (
+      join(entry.parentPath, entry.name) ===
+      fileURLToPath(new URL('pages/chat/user-question-preview.tsx', renderer))
+    )
+      continue;
+    const source = ts.createSourceFile(
+      entry.name,
+      readFileSync(join(entry.parentPath, entry.name), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const translators = new Set(
+      source.statements.flatMap((statement) => {
+        if (
+          !ts.isImportDeclaration(statement) ||
+          !statement.moduleSpecifier.text.endsWith('/locale.js')
+        )
+          return [];
+        const bindings = statement.importClause?.namedBindings;
+        if (!bindings || !ts.isNamedImports(bindings)) return [];
+        return bindings.elements
+          .filter(({ propertyName, name }) => (propertyName ?? name).text === 't')
+          .map(({ name }) => name.text);
+      }),
+    );
+    if (!translators.size) continue;
+    function visit(node) {
+      if (ts.isFunctionLike(node)) return;
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        translators.has(node.expression.text)
+      ) {
+        const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+        eager.push(entry.name + ':' + (line + 1) + ' ' + node.getText(source));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  assert.deepEqual(
+    eager,
+    [],
+    'Resolve locale keys at render or interaction time so they follow app language changes',
+  );
 });
