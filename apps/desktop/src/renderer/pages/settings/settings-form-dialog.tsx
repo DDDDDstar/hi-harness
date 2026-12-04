@@ -7,18 +7,22 @@ import './settings-form-dialog.css';
 
 export function SettingsFormDialog({
   title,
+  description,
   children,
   className,
   returnFocusTo,
   leadingAction,
   headerActions,
+  footerActions,
   onClose,
   onSubmit,
+  cancelLabel,
   submitLabel,
   submitDisabled = false,
   busy = false,
 }: {
   title: string;
+  description?: string | undefined;
   children: ReactNode;
   className?: string;
   returnFocusTo?: HTMLElement;
@@ -28,25 +32,31 @@ export function SettingsFormDialog({
   | {
       onSubmit(form: HTMLFormElement): void | Promise<void>;
       submitLabel: ReactNode;
+      cancelLabel?: ReactNode;
       submitDisabled?: boolean;
       busy?: boolean;
       leadingAction?: ReactNode;
+      footerActions?: never;
     }
   | {
       onSubmit?: never;
       submitLabel?: never;
+      cancelLabel?: never;
       submitDisabled?: never;
       busy?: never;
       leadingAction?: never;
+      footerActions?: ReactNode;
     }
 )) {
   const closing = useContext(OverlayClosingContext);
   const Layout = onSubmit ? 'form' : 'div';
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
   useLayoutEffect(() => {
     const element = dialog.current!;
-    const trigger = returnFocusTo ?? document.activeElement;
+    const previousFocus = document.activeElement;
+    const trigger = returnFocusTo ?? previousFocus;
     element.showModal();
     const first = element.querySelector<HTMLElement>(
       '.settings-form-body :is(input:not([type="hidden"]), textarea, select, [role="combobox"]):not(:disabled):not([hidden])',
@@ -62,7 +72,9 @@ export function SettingsFormDialog({
           !element.open &&
           trigger instanceof HTMLElement &&
           trigger.isConnected &&
-          (!returnFocusTo || document.activeElement === document.body)
+          (!returnFocusTo ||
+            document.activeElement === document.body ||
+            document.activeElement === previousFocus)
         )
           trigger.focus({ preventScroll: true });
       });
@@ -76,6 +88,7 @@ export function SettingsFormDialog({
       inert={closing}
       className={['settings-form-dialog', className].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation();
       }}
@@ -114,17 +127,26 @@ export function SettingsFormDialog({
             disabled={busy}
           />
         </header>
-        <div className="settings-form-body">{children}</div>
-        {onSubmit && (
+        <div className="settings-form-body">
+          {description && (
+            <p className="settings-form-description" id={descriptionId}>
+              {description}
+            </p>
+          )}
+          {children}
+        </div>
+        {onSubmit ? (
           <footer className="settings-form-actions">
             {leadingAction}
             <button className="pill" type="button" onClick={onClose} disabled={busy}>
-              {t('desktop.action.cancel')}
+              {cancelLabel ?? t('desktop.action.cancel')}
             </button>
             <button className="pill primary" type="submit" disabled={busy || submitDisabled}>
               {submitLabel}
             </button>
           </footer>
+        ) : (
+          footerActions && <footer className="settings-form-actions">{footerActions}</footer>
         )}
       </Layout>
     </dialog>,

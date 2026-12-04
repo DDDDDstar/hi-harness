@@ -157,7 +157,8 @@
 .grouped-settings,
 .channel-drawer,
 .background-budget-card,
-.settings-form-group {
+.settings-form-group,
+.setup-layout .harness-pick-drawer {
   --settings-divider: var(--line);
   --settings-divider-pattern: repeating-linear-gradient(
     to right,
@@ -335,8 +336,8 @@
 .settings-general-actions > button:focus-visible,
 .settings-preferences > .settings-feedback-link:focus-visible,
 .settings-preferences summary:focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: -2px;
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
 }
 .settings-profile-link > span:not(.account-avatar) {
   display: grid;
@@ -491,8 +492,8 @@
   cursor: var(--cursor-interactive);
 }
 .account-avatar-upload:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
 }
 .account-avatar-pencil {
   position: absolute;

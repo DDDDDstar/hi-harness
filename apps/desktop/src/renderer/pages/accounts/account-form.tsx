@@ -1,4 +1,5 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
+import { Button } from '@heroui/react/button';
 import { Checkbox } from '@heroui/react/checkbox';
 import { Input } from '@heroui/react/input';
 import { Label } from '@heroui/react/label';
@@ -9,6 +10,8 @@ import { transitionSetup as transitionSetupContent } from '../onboarding/setup-t
 import type { AccountLoginProviderView, AccountView } from '@hh/contracts';
 import { desktopAgentName, desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
+import { PetAvatar } from '../pets/pet-avatar.js';
+import { SetupPrimaryLabel } from '../onboarding/setup-frame.js';
 import { useState, type ReactNode } from 'react';
 
 export interface AccountSubmission {
@@ -79,9 +82,7 @@ export function AccountForm({
   const [transfer, setTransfer] = useState(false);
   const [emailMode, setEmailMode] = useState(false);
   const [mode, setMode] = useState(initialMode);
-  const [registrationEmail, setRegistrationEmail] = useState(
-    () => `hi-${crypto.randomUUID().slice(-12)}@example.com`,
-  );
+  const [registrationEmail, setRegistrationEmail] = useState('');
   const [loginUsername, setLoginUsername] = useState(
     () => localStorage.getItem(lastUsernameKey) ?? '',
   );
@@ -134,12 +135,13 @@ export function AccountForm({
       {!showEmail &&
         onExternalLogin &&
         providers.map((provider) => (
-          <button
+          <Button
             key={provider.id}
             type="button"
             className="pill primary auth-submit provider-submit"
-            disabled={busy}
-            onClick={async () => {
+            variant="primary"
+            isDisabled={busy}
+            onPress={async () => {
               setBusy(true);
               onBusyChange?.(true);
               setError('');
@@ -157,14 +159,15 @@ export function AccountForm({
               ? t('settings.accountForm.waitingForBrowserSignIn')
               : loginProviderLabel(provider)}
             <span aria-hidden="true">↗</span>
-          </button>
+          </Button>
         ))}
       {canSwitchToEmail && (
-        <button
+        <Button
           type="button"
           className="auth-method-switch"
-          disabled={busy}
-          onClick={() =>
+          variant="ghost"
+          isDisabled={busy}
+          onPress={() =>
             transitionSetup(() => {
               setEmailMode(!showEmail);
               setVisible(false);
@@ -176,7 +179,7 @@ export function AccountForm({
           {showEmail
             ? t('settings.accountForm.otherSignInOptions')
             : t('settings.accountForm.signInOrRegisterWith')}
-        </button>
+        </Button>
       )}
       {showEmail && (
         <>
@@ -236,7 +239,7 @@ export function AccountForm({
               required
               maxLength={254}
               disabled={busy}
-              placeholder={register ? 'you@example.com' : ''}
+              {...(register ? { placeholder: 'you@example.com' } : {})}
               onChange={(event) => {
                 setTransfer(false);
                 if (register) setRegistrationEmail(event.target.value);
@@ -282,10 +285,12 @@ export function AccountForm({
                 disabled={busy}
                 onChange={(event) => setPassword(event.target.value)}
               />
-              <button
+              <Button
                 type="button"
                 className="password-reveal"
-                onClick={() => setVisible(!visible)}
+                variant="ghost"
+                size="sm"
+                onPress={() => setVisible(!visible)}
                 aria-label={
                   visible
                     ? t('settings.accountForm.hidePassword')
@@ -293,7 +298,7 @@ export function AccountForm({
                 }
               >
                 {visible ? t('settings.accountForm.hide') : t('settings.accountForm.show')}
-              </button>
+              </Button>
             </div>
           </label>
           {register && (
@@ -324,7 +329,12 @@ export function AccountForm({
               </Checkbox.Content>
             </Checkbox>
           )}
-          <button className="pill primary auth-submit" type="submit" disabled={busy}>
+          <Button
+            className="pill primary auth-submit"
+            type="submit"
+            variant="primary"
+            isDisabled={busy}
+          >
             {busy ? (
               <LoadingLabel>{t('settings.accountForm.working')}</LoadingLabel>
             ) : nextStep ? (
@@ -334,7 +344,7 @@ export function AccountForm({
             ) : (
               t('settings.accountForm.signInToHh')
             )}
-          </button>
+          </Button>
         </>
       )}
       {children}
@@ -344,14 +354,16 @@ export function AccountForm({
 }
 
 export function LocalNameForm({
-  initialName,
   transferGuest,
+  initialName,
+  emailError,
   submit,
   submitEmail,
   onBusyChange,
 }: {
-  initialName?: string;
   transferGuest?: string | undefined;
+  initialName?: string;
+  emailError?: string;
   submit: (name: string) => Promise<void>;
   submitEmail: ((value: AccountSubmission) => Promise<void>) | undefined;
   onBusyChange?: (busy: boolean) => void;
@@ -371,19 +383,20 @@ export function LocalNameForm({
           onBusyChange?.(value);
         }}
       >
-        <button
+        <Button
           type="button"
           className="auth-method-switch"
-          disabled={busy}
-          onClick={() => transitionSetup(() => setEmailMode(false))}
+          variant="ghost"
+          isDisabled={busy}
+          onPress={() => transitionSetup(() => setEmailMode(false))}
         >
           {t('settings.accountForm.continueLocally')}
-        </button>
+        </Button>
       </AccountForm>
     );
   return (
     <form
-      className="account-form login-form"
+      className="account-form login-form setup-name-form"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!name.trim() || busy) return;
@@ -400,42 +413,49 @@ export function LocalNameForm({
         }
       }}
     >
-      <div className="auth-title">
+      <div className="setup-greeting-pet setup-enter-0">
+        <PetAvatar action="greet" eventKey="setup-step-1" />
+      </div>
+      <div className="auth-title setup-enter-1">
         <h2>{t('setup.askName')}</h2>
       </div>
-      <label>
-        {t('settings.accountForm.yourNickname')}
-        <Input
-          variant="secondary"
-          fullWidth
-          name="displayName"
-          autoComplete="nickname"
-          required
-          maxLength={80}
-          value={name}
-          disabled={busy}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
+      <div className="setup-name-field setup-enter-2">
+        <label>
+          {t('settings.accountForm.yourNickname')}
+          <Input
+            variant="secondary"
+            fullWidth
+            name="displayName"
+            autoComplete="nickname"
+            required
+            maxLength={80}
+            value={name}
+            disabled={busy}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        {submitEmail && (
+          <Button
+            type="button"
+            className="auth-method-switch"
+            variant="ghost"
+            isDisabled={busy}
+            onPress={() => transitionSetup(() => setEmailMode(true))}
+          >
+            {t('settings.accountForm.signInOrRegisterWith')}
+          </Button>
+        )}
+        {emailError && <FeedbackToast tone="danger">{emailError}</FeedbackToast>}
+      </div>
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
-      <button
-        className="pill primary auth-submit"
-        aria-busy={busy}
-        aria-disabled={busy || !name.trim()}
-        disabled={!name.trim()}
+      <Button
+        className="pill primary auth-submit setup-enter-3"
+        type="submit"
+        variant="primary"
+        isDisabled={busy || !name.trim()}
       >
-        {t('settings.accountForm.next')}
-      </button>
-      {submitEmail && (
-        <button
-          type="button"
-          className="auth-method-switch"
-          disabled={busy}
-          onClick={() => transitionSetup(() => setEmailMode(true))}
-        >
-          {t('settings.accountForm.signInOrRegisterWith')}
-        </button>
-      )}
+        <SetupPrimaryLabel>{t('settings.accountForm.next')}</SetupPrimaryLabel>
+      </Button>
     </form>
   );
 }

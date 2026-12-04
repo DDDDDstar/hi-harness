@@ -1,0 +1,172 @@
+/* 只调整引导卡片的视觉反馈，保留原单选语义和配置入口。 */
+.setup-layout .harness-pick-list {
+  --harness-list-fade-top: 0px;
+  --harness-list-fade-bottom: 0px;
+  padding: 16px;
+  margin: -16px;
+  scroll-padding-block: 24px;
+}
+
+.setup-layout .harness-pick-list[data-fade-top] {
+  --harness-list-fade-top: 24px;
+}
+
+.setup-layout .harness-pick-list[data-fade-bottom] {
+  --harness-list-fade-bottom: 24px;
+}
+
+.setup-layout .harness-pick-list:is([data-fade-top], [data-fade-bottom]) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--harness-list-fade-top),
+    #000 calc(100% - var(--harness-list-fade-bottom)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--harness-list-fade-top),
+    #000 calc(100% - var(--harness-list-fade-bottom)),
+    transparent
+  );
+}
+
+.setup-layout .harness-pick-radio {
+  display: none;
+}
+
+.setup-layout .harness-pick-row.with-configure {
+  padding-inline-end: var(--row-inset);
+}
+
+.setup-layout :is(.harness-pick-row, .harness-pick-choice) > img {
+  padding: 5px;
+  color-scheme: only light;
+  object-fit: contain;
+}
+
+.setup-layout .harness-pick-codex-mark > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask: url('../harnesses/codex-mark-mask.svg') center / contain no-repeat;
+}
+
+.setup-layout :is(.harness-pick-row, .harness-pick-choice) > img[src$='/source-opencode.png'] {
+  padding: 6px;
+}
+
+.setup-layout .harness-pick-row,
+.setup-layout .harness-pick-expanded {
+  --harness-card-selected-lift: -1px;
+  --harness-card-selected-shadow: 0 6px 14px -5px rgb(6 25 50 / 25%);
+  border-width: var(--hh-card-border-width);
+}
+
+.setup-layout
+  :where(
+    .harness-pick-row,
+    .harness-pick-expanded,
+    .settings-form-group.setup-suite,
+    .setup-models-scroll > .setup-main-picker
+  ) {
+  --setup-card-hover-lift: -2px;
+  box-shadow: none;
+  transform: translateY(0);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.setup-layout .harness-pick-row[aria-checked='true'],
+.setup-layout
+  .harness-pick-list
+  > [data-selected='true']:not(.harness-pick-expanded)
+  > .harness-pick-row,
+.setup-layout .harness-pick-expanded[data-selected='true'] {
+  border-color: var(--ink-selected);
+  box-shadow:
+    0 0 0 var(--hh-card-border-width) var(--ink-selected),
+    var(--harness-card-selected-shadow);
+}
+
+.setup-layout
+  :where(
+    .harness-pick-row[aria-checked='true']:not(
+        :disabled,
+        [aria-disabled='true'],
+        [data-disabled='true']
+      ),
+    .harness-pick-list
+      > [data-selected='true']:not(.harness-pick-expanded)
+      > .harness-pick-row:has(
+        > .harness-pick-choice:not(:disabled, [aria-disabled='true'], [data-disabled='true'])
+      ),
+    .harness-pick-expanded[data-selected='true']:has(
+        > .harness-pick-row
+          > .harness-pick-choice:not(:disabled, [aria-disabled='true'], [data-disabled='true'])
+      )
+  ) {
+  transform: translateY(var(--harness-card-selected-lift));
+}
+
+.setup-layout .harness-pick-row[role='radio']:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .setup-layout :where(.harness-pick-row, .harness-pick-expanded):hover {
+    --harness-card-selected-shadow: 0 9px 18px -5px rgb(6 25 50 / 30%);
+  }
+
+  .setup-layout :where(.harness-pick-row, .harness-pick-expanded):hover,
+  .setup-layout
+    :is(.settings-form-group.setup-suite, .setup-models-scroll > .setup-main-picker):hover {
+    box-shadow: 0 6px 12px -8px rgb(6 25 50 / 24%);
+    transform: translateY(var(--setup-card-hover-lift));
+  }
+}
+
+/* 展开态由整张外卡承接边框和浮起，内部标题行不再重复绘制。 */
+.setup-layout .harness-pick-expanded > .harness-pick-row {
+  border-width: 0;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+
+.setup-layout .harness-pick-choice {
+  --hh-hover-overlay: transparent;
+  --hh-pressed-overlay: transparent;
+}
+
+.setup-layout .harness-pick-drawer {
+  position: relative;
+  border-top: 0;
+}
+
+.setup-layout .harness-pick-drawer::before {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: var(--hh-divider-width);
+  background: var(--settings-divider-pattern);
+  pointer-events: none;
+  content: '';
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-layout
+    :is(
+      .harness-pick-row,
+      .harness-pick-expanded,
+      .settings-form-group.setup-suite,
+      .setup-models-scroll > .setup-main-picker
+    ) {
+    --harness-card-selected-lift: 0px;
+    --setup-card-hover-lift: 0px;
+    transition: none;
+  }
+}

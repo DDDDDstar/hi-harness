@@ -1,12 +1,13 @@
+import { Button } from '@heroui/react/button';
+import { Chip } from '@heroui/react/chip';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { beginSetupWelcome } from './setup-transition.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { OverlayPresence } from '../../ui/overlay-presence.js';
-import { SetupModelCheck } from './setup-model-card.js';
+import { SetupModelStatus } from './setup-model-card.js';
 import { Icon } from '../../ui/components.js';
 import { ModelSettingsPanel } from '../models/model-settings.js';
 import { desktopIdentity } from '../../host/account-client.js';
-import { SetupPage, SetupProgress } from './setup-frame.js';
+import { SetupPage, SetupPrimaryLabel, SetupProgress } from './setup-frame.js';
 import { useEffect, useMemo, useState } from 'react';
 import type {
   AccountSessionView,
@@ -23,13 +24,15 @@ import {
 } from '../connections/connections.js';
 import { usePluginUi } from '../plugins/plugin-ui.js';
 import { DecisionSettingsPanel } from '../settings/decisions/decision-settings.js';
-import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
+import { SettingsFormGroup, SettingsFormLabel } from '../settings/settings-form-row.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { desktopBridge } from '../../host/desktop-bridge.js';
 import { notificationStatus, openNotificationPermissions } from '../../host/native-channels.js';
 import { modelKey } from '../models/model-catalog.js';
 import { desktopAgentName, t } from '../../i18n/locale.js';
 import { useLaunchContent } from '../../app/launch-content.js';
+import { onboardingKey } from './onboarding-state.js';
+import { useSetupScrollFade } from './setup-scroll-fade.js';
 import './setup-after-harness.css';
 
 function NotificationAccess() {
@@ -55,68 +58,95 @@ function NotificationAccess() {
   }, [revision]);
   const readable = disk === 'readable';
   const unavailable = disk === 'permissionOrDatabaseUnavailable';
+  const status = readable
+    ? 'setup.canRead'
+    : unavailable
+      ? 'setup.cannotRead'
+      : !disk
+        ? 'settings.onboarding.checking'
+        : disk === 'unsupportedSchema'
+          ? 'settings.connections.unsupported'
+          : 'setup.unknown';
   return (
-    <section className="setup-suite">
-      <h2>{t('setup.permissionTitle')}</h2>
+    <SettingsFormGroup className="setup-suite setup-enter-1">
+      <SettingsFormLabel as="h3">{t('setup.permissionTitle')}</SettingsFormLabel>
       <div className="setup-permission">
         <span className="permission-icon">
           <Icon name="storage" />
         </span>
         <div>
-          <strong>{t('setup.disk')}</strong>
+          <div className="setup-permission-title">
+            <strong>{t('setup.disk')}</strong>
+            <Chip
+              role="status"
+              size="sm"
+              variant="soft"
+              color={readable ? 'success' : unavailable ? 'danger' : 'default'}
+            >
+              <Chip.Label>{t(status)}</Chip.Label>
+            </Chip>
+          </div>
           <p>{t('setup.readHint')}</p>
         </div>
-        <small role="status" data-state={readable ? 'on' : unavailable ? 'off' : 'unknown'}>
-          {t(
-            readable
-              ? 'setup.canRead'
-              : unavailable
-                ? 'setup.cannotRead'
-                : !disk
-                  ? 'settings.onboarding.checking'
-                  : disk === 'unsupportedSchema'
-                    ? 'settings.connections.unsupported'
-                    : 'setup.unknown',
-          )}
-        </small>
-        <button
-          className="pill setup-open-settings"
+        <Button
+          className="pill"
+          variant="secondary"
           aria-label={t('setup.disk') + ' · ' + t('setup.settings')}
-          onClick={() => {
+          onPress={() => {
             setError(false);
             void openNotificationPermissions().catch(() => setError(true));
           }}
         >
           {t('setup.settings')}
-        </button>
+        </Button>
       </div>
       {error && <FeedbackToast blocking>{t('setup.permissionError')}</FeedbackToast>}
-    </section>
+    </SettingsFormGroup>
   );
 }
 
-function AccessStep({ session }: { session: AccountSessionView }) {
+function AccessStep({
+  session,
+  pendingRuntime,
+}: {
+  session: AccountSessionView;
+  pendingRuntime?: boolean;
+}) {
+  const scroll = useSetupScrollFade();
+  return (
+    <div ref={scroll} className="setup-followup-scroll setup-access-scroll">
+      {desktopBridge() && <NotificationAccess />}
+      {pendingRuntime ? (
+        <SettingsFormGroup className="setup-suite setup-enter-2">
+          <SettingsFormLabel as="h3">{t('settings.nav.connections')}</SettingsFormLabel>
+          <p role="status">{t('first.loading')}</p>
+        </SettingsFormGroup>
+      ) : (
+        <AccessConnections session={session} />
+      )}
+    </div>
+  );
+}
+
+function AccessConnections({ session }: { session: AccountSessionView }) {
   const [cache] = useState({});
   const authorization = useChannelAuthorization();
   const connectorCli = useConnectorCliStatus(session.agent.agentId);
   const plugins = usePluginUi();
   return (
-    <>
-      {desktopBridge() && <NotificationAccess />}
-      <section className="setup-suite setup-connections-suite">
-        <ConnectionsPanel
-          onboarding
-          cache={cache}
-          authorization={authorization}
-          connectorCli={connectorCli}
-          session={session}
-          plugins={plugins.items}
-          navigate={(page) => {
-            location.hash = '#' + page;
-          }}
-        />
-      </section>
-    </>
+    <SettingsFormGroup className="setup-suite setup-connections-suite setup-enter-2">
+      <ConnectionsPanel
+        onboarding
+        cache={cache}
+        authorization={authorization}
+        connectorCli={connectorCli}
+        session={session}
+        plugins={plugins.items}
+        navigate={(page) => {
+          location.hash = '#' + page;
+        }}
+      />
+    </SettingsFormGroup>
   );
 }
 
@@ -141,11 +171,17 @@ function ModelsStep({
   readModels,
   preferredKind,
   preferredProfile,
+  draftKey,
+  onBusyChange,
+  back,
   finish,
 }: {
   preferredKind?: RuntimeKind | undefined;
   preferredProfile: string;
   readModels(revision: number): ReturnType<typeof readSetupModels>;
+  draftKey: string;
+  onBusyChange(busy: boolean): void;
+  back(): void;
   finish(): void;
 }) {
   const [catalog, setCatalog] = useState<{ profileId: string; models: RuntimeModel[] }>();
@@ -170,7 +206,11 @@ function ModelsStep({
       const previous = models.find(
         (m) => main.runtimeModel && modelKey(m) === modelKey(main.runtimeModel),
       );
-      const selected = previous ?? (luna || models.find((m) => m.isDefault) || models[0]);
+      const draft = localStorage.getItem(draftKey + encodeURIComponent(profile.profileId));
+      const selected =
+        models.find((m) => modelKey(m) === draft) ??
+        previous ??
+        (luna || models.find((m) => m.isDefault) || models[0]);
       setCatalog({ profileId: profile.profileId, models });
       setChoice(selected ? modelKey(selected) : '');
     }
@@ -180,7 +220,7 @@ function ModelsStep({
     return () => {
       active = false;
     };
-  }, [revision, readModels]);
+  }, [revision, readModels, draftKey]);
 
   async function applySelection(profileId: string, model: RuntimeModelSelection | null) {
     if (busy) return;
@@ -191,6 +231,7 @@ function ModelsStep({
     }
     const identity = desktopIdentity();
     setBusy(true);
+    onBusyChange(true);
     setError('');
     try {
       for (let attempt = 0; ; attempt++) {
@@ -222,12 +263,14 @@ function ModelsStep({
         }
       }
       if (model && processing) await client.saveEventProcessing(processing);
+      localStorage.removeItem(draftKey + encodeURIComponent(profileId));
       finish();
     } catch {
       welcome.cancel();
       setError(t('setup.saveFailed'));
     } finally {
       setBusy(false);
+      onBusyChange(false);
     }
   }
 
@@ -246,96 +289,103 @@ function ModelsStep({
   return (
     <>
       <div className="setup-followup-scroll setup-models-scroll">
-        <section className="setup-suite setup-main-picker">
+        <section className="setup-suite setup-main-picker setup-enter-1">
           <header>
             <strong>{t('setup.mainModel')}</strong>
             {(kind === 'codex' || kind === 'pi') && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 className="account-link"
                 aria-haspopup="dialog"
-                onClick={() => setEditingMain(true)}
+                onPress={() => setEditingMain(true)}
               >
                 {t('settings.modelSettings.customModels')}
-              </button>
+              </Button>
             )}
-            <SetupModelCheck ready={Boolean(chosen && !error)} />
+            <SetupModelStatus ready={Boolean(chosen && !error)} />
           </header>
-          <div className="setup-model-choice">
-            {catalog?.models.length ? (
-              <UiSelect
-                label={t('setup.mainModel')}
-                appearance="compact"
-                value={choice}
-                disabled={busy}
-                onChange={setChoice}
-                options={catalog.models.map((m) => ({
-                  value: modelKey(m),
-                  label: [
-                    m.vendor ||
-                      m.sourceName ||
-                      m.catalogSource?.label ||
-                      m.provider ||
-                      (kind === 'codex' ? 'OpenAI' : ''),
-                    m.name,
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                }))}
-              />
+          {catalog?.models.length ? (
+            <UiSelect
+              label={t('setup.mainModel')}
+              appearance="compact"
+              value={choice}
+              disabled={busy}
+              onChange={(value) => {
+                setChoice(value);
+                localStorage.setItem(draftKey + encodeURIComponent(catalog.profileId), value);
+              }}
+              options={catalog.models.map((m) => ({
+                value: modelKey(m),
+                label: [
+                  m.vendor ||
+                    m.sourceName ||
+                    m.catalogSource?.label ||
+                    m.provider ||
+                    (kind === 'codex' ? 'OpenAI' : ''),
+                  m.name,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              }))}
+            />
+          ) : (
+            !error &&
+            (catalog ? (
+              <FeedbackToast blocking>{t('desktop.chat.noModels')}</FeedbackToast>
             ) : (
-              !error &&
-              (catalog ? (
-                <FeedbackToast blocking>{t('desktop.chat.noModels')}</FeedbackToast>
-              ) : (
-                <p role="status">{t('desktop.chat.loading')}</p>
-              ))
-            )}
-            {error ? <FeedbackToast blocking>{error}</FeedbackToast> : null}
-            {(error || catalog?.models.length === 0) && (
-              <button className="account-link" onClick={() => retry((n) => n + 1)}>
-                {t('settings.onboarding.checkAgain')}
-              </button>
-            )}
-          </div>
-        </section>
-        <OverlayPresence>
-          {editingMain && (
-            <SettingsFormDialog
-              title={t('settings.modelSettings.customModels')}
-              onClose={() => setEditingMain(false)}
-            >
-              {(kind === 'codex' || kind === 'pi') && (
-                <div className="setup-custom-models">
-                  <ModelSettingsPanel
-                    protocols={kind === 'codex' ? ['responses'] : ['responses', 'chat-completions']}
-                    onChanged={() => retry((n) => n + 1)}
-                  />
-                </div>
-              )}
-            </SettingsFormDialog>
+              <p role="status">{t('desktop.chat.loading')}</p>
+            ))
           )}
-        </OverlayPresence>
+          {error && <FeedbackToast blocking>{error}</FeedbackToast>}
+          {(error || catalog?.models.length === 0) && (
+            <Button className="account-link" variant="ghost" onPress={() => retry((n) => n + 1)}>
+              {t('settings.onboarding.checkAgain')}
+            </Button>
+          )}
+        </section>
+        {editingMain && (kind === 'codex' || kind === 'pi') && (
+          <ModelSettingsPanel
+            dialog={{ onClose: () => setEditingMain(false) }}
+            protocols={kind === 'codex' ? ['responses'] : ['responses', 'chat-completions']}
+            onChanged={() => retry((n) => n + 1)}
+          />
+        )}
         <DecisionSettingsPanel onDraft={setProcessing} />
       </div>
-      <footer className="setup-final-actions">
-        <button
+      <footer className="setup-final-actions setup-enter-3">
+        <Button
+          type="button"
+          variant="ghost"
+          className="account-link setup-back-action"
+          isDisabled={busy}
+          onPress={back}
+        >
+          {t('setup.back')}
+        </Button>
+        <Button
+          className="pill primary"
+          variant="primary"
+          aria-busy={busy}
+          isDisabled={!choice || busy}
+          onPress={() => void saveMain()}
+        >
+          {busy ? (
+            <LoadingLabel>{t('setup.starting')}</LoadingLabel>
+          ) : (
+            <SetupPrimaryLabel>{t('setup.saveEnter')}</SetupPrimaryLabel>
+          )}
+        </Button>
+        <Button
           className="account-link"
-          disabled={busy}
-          onClick={() =>
+          variant="ghost"
+          isDisabled={busy}
+          onPress={() =>
             void applySelection(preferredKind ? (catalog?.profileId ?? '') : preferredProfile, null)
           }
         >
           {t('setup.skip')}
-        </button>
-        <button
-          className="pill primary"
-          aria-busy={busy}
-          disabled={!choice || busy}
-          onClick={() => void saveMain()}
-        >
-          {busy ? <LoadingLabel>{t('setup.starting')}</LoadingLabel> : t('setup.saveEnter')}
-        </button>
+        </Button>
       </footer>
     </>
   );
@@ -349,6 +399,8 @@ export function SetupAfterHarness({
   preferredKind,
   preferredProfile,
   advance,
+  modelsBusy,
+  onModelBusyChange,
 }: {
   session: AccountSessionView;
   stage: 'access' | 'models';
@@ -357,6 +409,8 @@ export function SetupAfterHarness({
   preferredKind?: RuntimeKind | undefined;
   preferredProfile: string;
   advance(next: 'welcome' | 'agent' | 'access' | 'models' | 'guide'): void;
+  modelsBusy: boolean;
+  onModelBusyChange(busy: boolean): void;
 }) {
   useLaunchContent(true);
   const access = stage === 'access';
@@ -400,53 +454,55 @@ export function SetupAfterHarness({
       current = false;
     };
   }, [access, pendingRuntime, preferredKind, codexStatus, readModels]);
+  const step = access ? 3 : 4;
   return (
-    <SetupPage
-      className="onboarding onboarding-agent-select setup-followup"
-      agentName={desktopAgentName(session.agent)}
-    >
-      <section className="onboarding-panel setup-followup-content" key={stage}>
+    <SetupPage agentName={desktopAgentName(session.agent)} step={step} busy={modelsBusy}>
+      <section className="onboarding-panel setup-stage-panel setup-followup-content" key={stage}>
         <SetupProgress
-          step={access ? 3 : 4}
-          back={(step) => advance(step === 1 ? 'welcome' : step === 2 ? 'agent' : 'access')}
+          step={step}
+          {...(!modelsBusy && {
+            back: (previous) =>
+              advance(previous === 1 ? 'welcome' : previous === 2 ? 'agent' : 'access'),
+          })}
         />
-        <div className="auth-title">
-          <h2>{t(access ? 'setup.access' : 'setup.models')}</h2>
-        </div>
-        {access ? (
-          <div className="setup-followup-scroll">
-            {pendingRuntime ? (
-              <>
-                <NotificationAccess />
-                <section className="setup-suite">
-                  <h2>{t('settings.nav.connections')}</h2>
-                  <p role="status">{t('first.loading')}</p>
-                </section>
-              </>
-            ) : (
-              <AccessStep session={session} />
-            )}
+        <div className="setup-step-body">
+          <div className="auth-title setup-enter-0">
+            <h2>{t(access ? 'setup.access' : 'setup.models')}</h2>
           </div>
-        ) : pendingRuntime ? (
-          <p role="status">{t('first.loading')}</p>
-        ) : (
-          <ModelsStep
-            readModels={readModels}
-            preferredKind={preferredKind}
-            preferredProfile={preferredProfile}
-            finish={() => advance('guide')}
-          />
-        )}
-        {access && (
-          <footer>
-            <button className="account-link" onClick={() => advance('models')}>
-              {t('setup.skip')}
-            </button>
-            <button className="pill primary" onClick={() => advance('models')}>
-              {t('settings.accountForm.next')}
-            </button>
-          </footer>
-        )}
+          {access ? (
+            <AccessStep session={session} {...(pendingRuntime && { pendingRuntime })} />
+          ) : pendingRuntime ? (
+            <p role="status">{t('first.loading')}</p>
+          ) : (
+            <ModelsStep
+              readModels={readModels}
+              preferredKind={preferredKind}
+              preferredProfile={preferredProfile}
+              draftKey={onboardingKey(session) + ':model:'}
+              onBusyChange={onModelBusyChange}
+              back={() => advance('access')}
+              finish={() => advance('guide')}
+            />
+          )}
+          {access && (
+            <footer className="setup-enter-3">
+              <Button
+                type="button"
+                variant="ghost"
+                className="account-link setup-back-action"
+                onPress={() => advance('agent')}
+              >
+                {t('setup.back')}
+              </Button>
+              <Button className="pill primary" variant="primary" onPress={() => advance('models')}>
+                <SetupPrimaryLabel>{t('settings.accountForm.next')}</SetupPrimaryLabel>
+              </Button>
+              <Button className="account-link" variant="ghost" onPress={() => advance('models')}>
+                {t('setup.skip')}
+              </Button>
+            </footer>
+          )}
+        </div>
       </section>
     </SetupPage>
   );

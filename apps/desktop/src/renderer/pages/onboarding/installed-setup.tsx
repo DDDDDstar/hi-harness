@@ -1,13 +1,15 @@
+import { Button } from '@heroui/react/button';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { transitionSetup } from './setup-transition.js';
 import { useDesktopLanguage } from '../../i18n/locale.js';
-import { BrandMark, SetupProgress } from './setup-frame.js';
+import { SetupPrimaryLabel, SetupProgress, WelcomeStory } from './setup-frame.js';
 import { hasSetup } from '../../app/desktop-presentation.js';
 import { desktopBridge } from '../../host/desktop-bridge.js';
-import { desktopAgentName, t } from '../../i18n/locale.js';
+import { desktopAgentName, desktopLanguage, t } from '../../i18n/locale.js';
 import { FirstLogin, FirstRunFrame } from '../../app/desktop-presentation.js';
 import { LanguageSettings } from '../settings/language-settings.js';
 import { LoadingLabel } from '../../ui/loading.js';
+import { CliCode } from '../../ui/cli-code.js';
 import { useLaunchContent } from '../../app/launch-content.js';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -26,7 +28,6 @@ import {
 import type { DesktopAccountStatus } from '../../host/account-client.js';
 import { Icon } from '../../ui/components.js';
 import { onboardingKey, readOnboarding } from './onboarding-state.js';
-import { PetAvatar as Avatar } from '../pets/pet-avatar.js';
 import {
   harnessLabels,
   runtimeIcons,
@@ -394,45 +395,15 @@ export function InstalledSetupView() {
     );
   }
   return (
-    <main className="onboarding setup-fixed-shell">
-      <LanguageSettings login />
-      <aside className="welcome-story">
-        <div className="welcome-wordmark">
-          <BrandMark />
-          <span>{t('settings.installedSetup.yourPersonalAssistant')}</span>
-        </div>
-        <div className="welcome-companion">
-          <div className="welcome-orbit">
-            <Avatar continuityKey="hh-onboarding-pet-playback" />
-          </div>
-          <span className="welcome-name">{agentName}</span>
-        </div>
-        <h1>
-          {step === 'account' ? (
-            <>
-              {t('settings.installedSetup.anExtraCompanion')}
-              <br />
-              {t('settings.installedSetup.oneLessThingToWorry')}
-            </>
-          ) : (
-            <>
-              {t('settings.installedSetup.niceToMeetYou')}
-              <br />
-              {t('settings.installedSetup.letSGetStarted')}
-            </>
-          )}
-        </h1>
-        <p>
-          {t('settings.installedSetup.talkThroughWhatSHappening')}
-          <br />
-          {t('settings.installedSetup.workWithYourAgentTo')}
-        </p>
-        <div className="welcome-footnote">
-          <span /> hi harness
-        </div>
-      </aside>
+    <main className="onboarding setup-layout setup-fixed-shell">
+      <WelcomeStory
+        agentName={agentName}
+        step={step === 'account' ? 1 : 2}
+        intro={step === 'account'}
+      />
+      {!settingsOnly && <LanguageSettings login disabled={signingIn || Boolean(busy)} />}
       <section
-        className="onboarding-panel"
+        className="onboarding-panel setup-stage-panel"
         aria-label={
           step === 'account' ? t('setup.askName') : t('settings.installedSetup.setUpYourAgent')
         }
@@ -444,27 +415,33 @@ export function InstalledSetupView() {
               <p role="status">{t('settings.installedSetup.preparingSignIn')}</p>
             )
           ) : (
-            <LocalNameForm
-              transferGuest={transferGuest}
-              submitEmail={
-                loginProviders.some((provider) => provider.exclusive)
-                  ? undefined
-                  : ({ action, input }) => signIn(action, input)
-              }
-              onBusyChange={setSigningIn}
-              submit={(displayName) => signIn('local', { displayName })}
-            />
+            <div className="setup-step-body">
+              <LocalNameForm
+                transferGuest={transferGuest}
+                submitEmail={
+                  loginProviders.some((provider) => provider.exclusive)
+                    ? undefined
+                    : ({ action, input }) => signIn(action, input)
+                }
+                onBusyChange={setSigningIn}
+                submit={(displayName) => signIn('local', { displayName })}
+              />
+            </div>
           )
         ) : !settingsOnly ? (
-          <div className="setup-form" aria-busy={detecting || Boolean(busy)}>
-            <div className="auth-title">
+          <div
+            className="setup-form harness-pick setup-step-body"
+            aria-busy={detecting || Boolean(busy)}
+          >
+            <div className="auth-title setup-enter-0">
               <h2>
                 {agentName}
+                {desktopLanguage().startsWith('zh') ? '' : ' '}
                 {t('settings.onboarding.chooseYourMainChatAgent')}
               </h2>
             </div>
             <div
-              className="harness-pick-list"
+              className="harness-pick-list setup-enter-1"
               role="radiogroup"
               aria-label={t('settings.onboarding.mainChatAgent')}
             >
@@ -512,15 +489,19 @@ export function InstalledSetupView() {
               </div>
             )}
             {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
-            <button
-              className="pill primary auth-submit"
-              disabled={!error || detecting || Boolean(busy)}
-              onClick={() => {
+            <Button
+              className="pill primary auth-submit setup-enter-3"
+              type="button"
+              variant="primary"
+              isDisabled={!error || detecting || Boolean(busy)}
+              onPress={() => {
                 if (account) void prepareAfterLogin(account);
               }}
             >
-              {error ? t('first.retry') : t('settings.accountForm.next')}
-            </button>
+              <SetupPrimaryLabel>
+                {error ? t('first.retry') : t('settings.accountForm.next')}
+              </SetupPrimaryLabel>
+            </Button>
           </div>
         ) : (
           <form
@@ -625,7 +606,7 @@ export function InstalledSetupView() {
             {settings?.codexPath && (
               <details className="codex-path ui-disclosure">
                 <summary>{t('settings.installedSetup.showCodexPath')}</summary>
-                <code>{settings.codexPath}</code>
+                <CliCode>{settings.codexPath}</CliCode>
               </details>
             )}
             <div className="setup-channels">

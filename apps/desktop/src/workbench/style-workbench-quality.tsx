@@ -42,10 +42,10 @@ export function EmptyStateSamples() {
 export function ResponsiveControlSamples() {
   const [width, setWidth] = useState(320);
   const [active, setActive] = useState(0);
-  const tabs = [
-    t('desktop.chat.runHistory'),
-    t('desktop.chat.scheduledTasks'),
-    t('desktop.chat.partnerArchive'),
+  const tabs: { label: string; icon: IconName }[] = [
+    { label: t('desktop.chat.runHistory'), icon: 'list' },
+    { label: t('desktop.chat.scheduledTasks'), icon: 'clock' },
+    { label: t('desktop.chat.partnerArchive'), icon: 'person' },
   ];
   return (
     <div className="wb-responsive-samples">
@@ -69,7 +69,7 @@ export function ResponsiveControlSamples() {
           aria-label={wbText('responsiveControls')}
           style={{ '--tab-count': tabs.length, '--tab-index': active } as CSSProperties}
         >
-          {tabs.map((label, index) => (
+          {tabs.map(({ label, icon }, index) => (
             <button
               key={label}
               type="button"
@@ -79,7 +79,7 @@ export function ResponsiveControlSamples() {
               className={index === active ? 'active' : ''}
               onClick={() => setActive(index)}
             >
-              <span className="runs-tab-label">{label}</span>
+              <Icon name={icon} />
             </button>
           ))}
         </div>

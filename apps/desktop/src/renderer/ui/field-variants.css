@@ -39,3 +39,33 @@
 .search-field__input {
   min-inline-size: 0;
 }
+
+/* 复合字段由外壳显示焦点，原有描边变色即可。 */
+:is(
+  :where(.input, .textarea, .select__trigger):is(:focus, [data-focused='true']),
+  :where(.search-field__group):is(:focus-within, [data-focus-within='true']),
+  :where(.input-group):has(
+    :is([data-slot='input-group-input'], [data-slot='input-group-textarea']):focus
+  ),
+  :where(.date-input-group):is(:focus-within, [data-focus-within='true']):not(
+      :has(
+        :where([data-slot='date-picker-trigger'], [data-slot='date-range-picker-trigger']):is(
+          :focus,
+          [data-focused='true']
+        )
+      )
+    )
+) {
+  --hh-field-border-color: var(--field-border-focus);
+  box-shadow: var(--hh-control-focus-ring);
+  border-color: var(--hh-field-border-color);
+
+  &:is(
+    [data-invalid='true'],
+    [aria-invalid='true'],
+    :where(.select:is([data-invalid='true'], [aria-invalid='true'])) .select__trigger
+  ) {
+    --hh-field-border-color: var(--danger);
+    outline: none;
+  }
+}

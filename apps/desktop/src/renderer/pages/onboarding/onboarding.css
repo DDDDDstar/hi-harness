@@ -89,9 +89,13 @@
   position: relative;
   padding-inline-end: calc(var(--row-inset) + 16px + 12px);
 }
-.harness-pick-row.with-configure > .pill {
+.harness-pick-row.with-configure > .button {
   position: relative;
   z-index: 1;
+}
+.harness-pick-row > .harness-row-action {
+  flex: none;
+  border-radius: var(--hh-control-radius);
 }
 .harness-pick-choice {
   display: flex;
@@ -113,10 +117,11 @@
 }
 .harness-pick-choice:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 .harness-pick-choice:focus-visible::before {
-  outline: 2px solid var(--muted);
-  outline-offset: 2px;
+  outline: 1px solid var(--muted);
+  outline-offset: 0;
 }
 .harness-pick-row.with-configure .harness-pick-radio {
   position: absolute;
@@ -158,18 +163,14 @@
   margin: 0;
 }
 .welcome-choices {
-  box-sizing: border-box;
   width: 100%;
-  padding: 8px;
-  border-radius: 14px;
-  background: var(--subtle);
 }
 .welcome-choices-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 2px 2px 8px;
+  margin-bottom: 6px;
 }
 .welcome-choices-heading strong {
   color: var(--ink);
@@ -181,8 +182,10 @@
   place-items: center;
   width: 32px;
   height: 32px;
+  flex: none;
   border-radius: 50%;
   color: var(--muted);
+  background: transparent;
 }
 .welcome-dismiss svg,
 .welcome-action-indicator svg {
@@ -190,6 +193,8 @@
   height: 14px;
 }
 .welcome-choices ul {
+  display: grid;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -200,33 +205,41 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px;
-  border-radius: 9px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border: var(--hh-card-border-width) solid var(--line);
+  border-radius: var(--hh-card-radius);
+  background: var(--surface);
   color: var(--ink);
   text-align: start;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
 }
-.welcome-choices button {
-  background: transparent;
-}
-.welcome-choices button:is(:hover, :focus-visible) {
+.welcome-dismiss:is(:hover, :focus-visible) {
   background: var(--list-row-hover);
 }
 .welcome-choices button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
-.welcome-action-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--muted);
+.welcome-action > .hh-icon {
+  width: 18px;
+  height: 18px;
 }
-.welcome-action-icon svg {
-  width: 16px;
-  height: 16px;
+@media (hover: hover) and (pointer: fine) {
+  .welcome-action:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--hh-composer-shadow);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-action {
+    transition: none;
+  }
+  .welcome-action:hover {
+    transform: none;
+  }
 }
 .welcome-action-copy {
   display: grid;

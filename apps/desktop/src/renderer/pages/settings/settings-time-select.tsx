@@ -97,6 +97,7 @@ export function SettingsTimeSelect({
   const field = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [portalContainer, setPortalContainer] = useState<HTMLDialogElement | null>(null);
+  const describedBy = errorId ?? descriptionId;
   return (
     <TimeField
       granularity="minute"
@@ -105,7 +106,7 @@ export function SettingsTimeSelect({
       value={value}
       isDisabled={disabled}
       isInvalid={Boolean(errorId)}
-      {...((errorId ?? descriptionId) && { 'aria-describedby': errorId ?? descriptionId })}
+      {...(describedBy !== undefined ? { 'aria-describedby': describedBy } : {})}
       onChange={(time: Time | null) => {
         if (time) onTime(time.hour, time.minute);
       }}

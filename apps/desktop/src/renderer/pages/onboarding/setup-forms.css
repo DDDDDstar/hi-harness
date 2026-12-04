@@ -1,0 +1,313 @@
+/* 引导复用设置分组底板，权限与连接器使用同一行高和图文基线。 */
+.setup-layout {
+  --setup-icon-box: 32px;
+  --setup-icon-size: 22px;
+}
+
+.setup-layout .settings-form-group.setup-suite {
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: var(--hh-card-border-width) solid var(--border);
+  border-radius: 12px;
+  background: var(--hh-settings-surface);
+  box-shadow: none;
+}
+
+.setup-layout .settings-form-group.setup-suite:last-child {
+  margin-bottom: 0;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > .setup-models-scroll {
+  /* 在滚动边缘保留阴影空间，维持模型卡片与原来的横向对齐。 */
+  margin-inline: -10px;
+  padding: 12px;
+  scroll-padding-block: 12px;
+}
+
+.setup-layout .setup-models-scroll > .setup-main-picker {
+  border: var(--hh-card-border-width) solid var(--border);
+  border-radius: 12px;
+}
+
+.setup-layout .settings-form-group.setup-suite > .settings-form-label {
+  margin: 0 0 6px;
+  color: var(--ink-selected);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.setup-layout .setup-suite > :is(h2, h3),
+.setup-layout .setup-suite > header > strong,
+.setup-layout .setup-model-card > strong {
+  color: var(--ink-selected);
+}
+
+/* 分组标题和整块列表不是表单行，避免共用容器为它们补出分割线。 */
+.setup-layout
+  .settings-form-group.setup-suite
+  > :where(:not([hidden], .overlay-presence))
+  ~ :where(:not([hidden], .overlay-presence))::before {
+  content: none;
+}
+
+.setup-layout .setup-permission {
+  display: grid;
+  grid-template-columns: var(--setup-icon-box) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 0;
+  border: 0;
+}
+
+.setup-layout .setup-permission > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.setup-layout .setup-permission-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.setup-layout .setup-permission strong,
+.setup-layout .channel-account-list .settings-list-copy > .settings-form-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.setup-layout .setup-permission p,
+.setup-layout .channel-account-list .settings-form-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.setup-layout :is(.harness-pick-row, .harness-pick-choice) > img,
+.setup-layout .harness-pick-codex-mark,
+.setup-layout .permission-icon,
+.setup-layout .setup-suite .channel-account-list .channel-logo {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--setup-icon-box);
+  height: var(--setup-icon-box);
+  border: var(--hh-card-border-width) solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+}
+
+.setup-layout .permission-icon svg,
+.setup-layout .setup-suite .channel-account-list .channel-logo > :is(svg, img) {
+  width: var(--setup-icon-size);
+  height: var(--setup-icon-size);
+}
+
+.setup-layout .setup-permission .permission-icon > svg,
+.setup-layout .setup-suite .channel-account-list .channel-logo > svg[data-icon='computer'] {
+  width: 19px;
+  height: 19px;
+}
+
+.setup-layout .setup-suite .channel-account-list .channel-logo {
+  overflow: hidden;
+}
+
+.setup-layout .setup-suite .channel-account-list .channel-logo img {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.setup-layout .channel-account-list :is(.settings-list-status, .settings-list-action-label) {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.setup-layout .channel-account-list .settings-list-action-label {
+  color: var(--ink-selected);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.setup-layout .setup-permission > .pill {
+  min-height: 32px;
+  padding: 4px var(--hh-button-padding-x);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.setup-layout .setup-suite .channel-account-list .settings-list-entry > .channel-connect {
+  --hh-settings-action-background: transparent;
+  --hh-settings-secondary-action-background: transparent;
+  --hh-settings-action-color: var(--ink-selected);
+  --hh-settings-action-border: transparent;
+  --hh-hover-base: transparent;
+  --hh-hover-overlay: transparent;
+  --hh-pressed-overlay: transparent;
+  --button-bg: transparent;
+  --button-bg-hover: transparent;
+  --button-bg-pressed: transparent;
+  --button-fg: var(--ink-selected);
+  flex: none;
+  max-width: none;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-selected);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.setup-layout
+  .setup-suite
+  .channel-account-list
+  .settings-list-entry
+  > .channel-connect:is(:disabled, [aria-disabled='true'], [data-disabled='true']) {
+  color: var(--muted);
+}
+
+.setup-layout .setup-suite .channel-page {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  /* 连接器嵌入引导卡片时按内容计高，不沿用整页的百分比高度和尺寸容器。 */
+  container-type: normal;
+  overflow: visible;
+  row-gap: 6px;
+}
+
+.setup-layout .setup-suite .channel-home-heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.setup-layout .setup-suite .channel-account-list {
+  --setup-connection-row-inset: 10px;
+  --setup-connection-arrow-size: 14px;
+  width: calc(100% + var(--setup-connection-row-inset) * 2);
+  margin-inline: calc(0px - var(--setup-connection-row-inset));
+}
+
+.setup-layout .setup-suite .channel-account-list .settings-list-entry {
+  min-height: 52px;
+  padding-block: 0;
+  padding-inline: var(--setup-connection-row-inset)
+    calc(var(--setup-connection-row-inset) + var(--setup-connection-arrow-size) + 4px);
+}
+
+.setup-layout .channel-account-list .settings-list-entry[data-arrow-on-hover] > svg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--setup-connection-row-inset);
+  inline-size: var(--setup-connection-arrow-size);
+  block-size: var(--setup-connection-arrow-size);
+  margin-block: auto;
+  color: var(--ink-selected);
+  transform: rotate(90deg);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.setup-layout
+  .channel-account-list
+  .settings-list-entry[data-arrow-on-hover]:is(:hover, :focus-within)
+  > svg {
+  opacity: 1;
+}
+
+.setup-layout
+  .settings-form-group.setup-suite
+  .channel-account-list
+  .settings-list-entry:has(> button.channel-connect:enabled:is(:hover, :focus-visible)) {
+  background: var(--list-row-hover);
+}
+
+.setup-layout .setup-suite .channel-account-list .settings-list-row {
+  min-height: 52px;
+  grid-template-columns: var(--setup-icon-box) minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.setup-layout
+  .channel-account-list
+  .settings-list-row:has(> .settings-list-action-label)
+  > .channel-logo {
+  grid-row: 1;
+}
+
+.setup-layout
+  .setup-suite
+  .channel-account-list
+  > .settings-list-entry
+  + .settings-list-entry::before {
+  position: absolute;
+  inset: 0 var(--setup-connection-row-inset) auto;
+  block-size: var(--hh-divider-width);
+  background: var(--settings-divider-pattern);
+  pointer-events: none;
+  content: '';
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-layout .channel-account-list .settings-list-entry[data-arrow-on-hover] > svg {
+    transition: none;
+  }
+}
+
+.onboarding.setup-layout .setup-stage-panel.setup-followup-content {
+  overflow: hidden;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > .auth-title {
+  flex: none;
+  margin: 0 0 10px;
+}
+
+.setup-layout .setup-step-body > .auth-title > h2 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > .auth-title > h2 {
+  margin: 0;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > .setup-followup-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > footer {
+  flex: none;
+}
+
+.setup-layout .setup-followup-content .setup-step-body > footer .primary {
+  background: var(--hh-primary-background);
+  color: var(--hh-primary-foreground);
+  border-color: var(--hh-primary-border);
+}
+
+.setup-layout .setup-followup-content .setup-step-body > footer .primary:disabled {
+  background: var(--hover);
+  color: var(--muted);
+}

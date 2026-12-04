@@ -1,6 +1,8 @@
 import AppKit
 import SwiftUI
 
+let companionHoverExitDelay: Duration = .milliseconds(250)
+
 private typealias SpritePose = (cell: Int, deadline: Double?)
 
 // Keep a brief work run visible for a complete gesture; urgent states still interrupt immediately.
@@ -93,6 +95,7 @@ final class CompanionSpriteView: NSView {
     var onClick: (() -> Void)?
     var onDoubleClick: (() -> Void)?
     var onHover: ((Bool) -> Void)?
+    private var pendingHoverExit: Task<Void, Never>?
     private var pendingClick: Task<Void, Never>?
     private var resource: PetResource
     private var playback: CompanionSpritePlayback
@@ -130,6 +133,7 @@ final class CompanionSpriteView: NSView {
     }
     required init?(coder: NSCoder) { fatalError("CompanionSpriteView is created programmatically") }
     deinit {
+        pendingHoverExit?.cancel()
         timer?.invalidate()
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         for observer in observers {
@@ -146,6 +150,10 @@ final class CompanionSpriteView: NSView {
         if let window {
             window.acceptsMouseMovedEvents = true
             occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.updatePlayback() }
+        }
+        if window == nil {
+            pendingHoverExit?.cancel(); pendingHoverExit = nil
+            hovered = false; playback.stopLooking()
         }
         updatePlayback(forceRedraw: true)
     }
@@ -214,8 +222,10 @@ final class CompanionSpriteView: NSView {
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func mouseEntered(with event: NSEvent) {
-        guard !hovered else { return }
-        hovered = true; onHover?(true); updatePlayback(forceRedraw: true)
+        pendingHoverExit?.cancel(); pendingHoverExit = nil
+        if !hovered {
+            hovered = true; onHover?(true); updatePlayback(forceRedraw: true)
+        }
         mouseMoved(with: event)
     }
     override func mouseMoved(with event: NSEvent) {
@@ -231,8 +241,13 @@ final class CompanionSpriteView: NSView {
         if playback.look(toward: direction) { updatePlayback() }
     }
     override func mouseExited(with event: NSEvent) {
-        guard hovered else { return }
-        hovered = false; playback.stopLooking(); onHover?(false); updatePlayback(forceRedraw: true)
+        guard hovered, pendingHoverExit == nil else { return }
+        pendingHoverExit = Task { [weak self] in
+            do { try await Task.sleep(for: companionHoverExitDelay) } catch { return }
+            guard let self else { return }
+            pendingHoverExit = nil
+            hovered = false; playback.stopLooking(); onHover?(false); updatePlayback(forceRedraw: true)
+        }
     }
     override func mouseDown(with event: NSEvent) {
         pendingClick?.cancel(); pendingClick = nil

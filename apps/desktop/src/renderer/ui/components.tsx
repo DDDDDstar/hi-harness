@@ -97,6 +97,8 @@ export const SettingsDetailContext = createContext<{
   closeSettings(): void;
 } | null>(null);
 
+const DrawerPlacementContext = createContext<'right' | 'center'>('right');
+
 type DetailProps = {
   title: string;
   onClose(): void;
@@ -104,6 +106,7 @@ type DetailProps = {
   className?: string;
   actions?: ReactNode;
   focusTitleOnOpen?: boolean;
+  placement?: 'right' | 'center' | undefined;
 };
 
 function SettingsDetail({ title, onClose, children, className = '', actions }: DetailProps) {
@@ -170,7 +173,13 @@ function SettingsDetail({ title, onClose, children, className = '', actions }: D
 
 export function Drawer(props: DetailProps) {
   const settings = useContext(SettingsDetailContext);
-  return settings ? <SettingsDetail {...props} /> : <WindowDrawer {...props} />;
+  const inheritedPlacement = useContext(DrawerPlacementContext);
+  const placement = props.placement ?? inheritedPlacement;
+  return (
+    <DrawerPlacementContext.Provider value={placement}>
+      {settings ? <SettingsDetail {...props} /> : <WindowDrawer {...props} placement={placement} />}
+    </DrawerPlacementContext.Provider>
+  );
 }
 
 function WindowDrawer({
@@ -179,7 +188,8 @@ function WindowDrawer({
   children,
   className = '',
   actions,
-  focusTitleOnOpen = false,
+  placement = 'right',
+  focusTitleOnOpen = placement === 'center',
 }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleElement = useRef<HTMLSpanElement>(null);
@@ -196,7 +206,7 @@ function WindowDrawer({
   return (
     <dialog
       ref={dialog}
-      className={`drawer ${className}`}
+      className={`drawer${placement === 'center' ? ' content-dialog' : ''} ${className}`}
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();

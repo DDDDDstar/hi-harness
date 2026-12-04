@@ -1,6 +1,14 @@
 import { PetGifFrame } from './pet-gif-frame.js';
 import { petText } from './pet-text.js';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
   PetMotionChoices,
   type PetSequence,
@@ -21,6 +29,7 @@ type Playback = {
   greeting: number;
   greetClip: PetSequence;
 };
+const hoverExitDelayMs = 250;
 const continuousPlayback = new Map<string, Playback>();
 function restorePlayback(key: string): Playback | null {
   const cached = continuousPlayback.get(key);
@@ -73,6 +82,20 @@ export function PetFrame({
           : petAssetURL(item, path),
     [source, path, item, definition.atlas],
   );
+  const atlasImage = useRef<HTMLImageElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { frameWidth, frameHeight } = definition;
+  const paint = useCallback(() => {
+    const image = atlasImage.current;
+    const context = canvas.current?.getContext('2d');
+    if (!context || !image?.complete || !image.naturalWidth) return;
+    // Crop in source pixels before scaling or applying the avatar's drop shadow.
+    const x = (frame % grid.columns) * frameWidth;
+    const y = Math.floor(frame / grid.columns) * frameHeight;
+    context.clearRect(0, 0, frameWidth, frameHeight);
+    context.drawImage(image, x, y, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
+  }, [frame, frameWidth, frameHeight, grid.columns]);
+  useLayoutEffect(paint, [paint, url]);
   return (
     <span
       className="pet-frame"
@@ -96,19 +119,21 @@ export function PetFrame({
           onLoad={onLoad}
         />
       ) : (
-        <img
-          alt=""
-          draggable={false}
-          src={url}
-          onError={onError}
-          onLoad={onLoad}
-          style={{
-            width: `${grid.columns * 100}%`,
-            height: `${grid.rows * 100}%`,
-            left: `${-(frame % grid.columns) * 100}%`,
-            top: `${-Math.floor(frame / grid.columns) * 100}%`,
-          }}
-        />
+        <>
+          <img
+            key={url}
+            ref={atlasImage}
+            hidden
+            alt=""
+            src={url}
+            onError={onError}
+            onLoad={() => {
+              paint();
+              onLoad?.();
+            }}
+          />
+          <canvas ref={canvas} width={frameWidth} height={frameHeight} aria-hidden="true" />
+        </>
       )}
     </span>
   );
@@ -150,6 +175,12 @@ export function PetSprite({
     return { frame: definition.posterFrame, atlas: definition.atlas };
   });
   const [look, setLook] = useState<number>();
+  const pendingHoverExit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelHoverExit = () => {
+    clearTimeout(pendingHoverExit.current);
+    pendingHoverExit.current = undefined;
+  };
+
   const [visible, setVisible] = useState(false);
   const [reduced, setReduced] = useState(
     () => matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -168,6 +199,7 @@ export function PetSprite({
     document.addEventListener('visibilitychange', visibilityChanged);
     motionChanged();
     return () => {
+      clearTimeout(pendingHoverExit.current);
       observer.disconnect();
       motion.removeEventListener('change', motionChanged);
       document.removeEventListener('visibilitychange', visibilityChanged);
@@ -265,6 +297,7 @@ export function PetSprite({
       ref={area}
       className="pet-sprite"
       onClick={() => setClicked(clock())}
+      onPointerEnter={cancelHoverExit}
       onPointerMove={(event) => {
         if (!definition.lookDirections || reduced) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -276,7 +309,14 @@ export function PetSprite({
             : Math.round(((Math.atan2(x, y) + Math.PI * 2) / (Math.PI * 2)) * 16) % 16,
         );
       }}
-      onPointerLeave={() => setLook(undefined)}
+      onPointerLeave={() => {
+        if (!definition.lookDirections || reduced) return;
+        cancelHoverExit();
+        pendingHoverExit.current = setTimeout(() => {
+          pendingHoverExit.current = undefined;
+          setLook(undefined);
+        }, hoverExitDelayMs);
+      }}
     >
       <PetFrame
         item={item}

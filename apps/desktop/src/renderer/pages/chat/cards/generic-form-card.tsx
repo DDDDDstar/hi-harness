@@ -176,7 +176,7 @@ function FormFields({ card, submit, refresh, initial }: Props & { initial: Form 
               fullWidth
               type="text"
               aria-label={q.title}
-              placeholder={q.placeholder ?? ''}
+              {...(q.placeholder !== undefined ? { placeholder: q.placeholder } : {})}
               value={q.value ?? ''}
               onChange={(event) => edit(index, { value: event.target.value })}
             />

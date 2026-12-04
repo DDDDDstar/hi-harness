@@ -25,6 +25,7 @@ export function readOnboarding(
   key: string,
 ): OnboardingStage | undefined {
   const value = storage.getItem(key);
+  if (value === 'account') return 'welcome';
   return value === 'welcome' ||
     value === 'agent' ||
     value === 'access' ||

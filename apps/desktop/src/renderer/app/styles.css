@@ -7,10 +7,13 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   --shadow: var(--hh-surface-shadow);
+  /* HeroUI's base accent stays available in the palette when --accent changes. */
+  --desktop-preset-blue: oklch(62.04% 0.195 253.83);
   --focus: var(--muted);
   --cursor-interactive: default;
   --list-row-hover: var(--hover);
   --success-soft-foreground: var(--hh-success-ink);
+  --focus: color-mix(in srgb, var(--foreground) 70%, var(--background));
   --hh-composer-disabled-background: color-mix(in srgb, var(--field-background) 90%, var(--ink));
 }
 * {
@@ -392,6 +395,19 @@ button:disabled {
 :focus {
   outline: none;
 }
+/* HeroUI 的焦点阴影画在控件本身或其可见控制层上。 */
+:where(
+  :focus-visible,
+  [data-focus-visible='true'],
+  :is(.switch, .checkbox, .radio):has(:focus-visible, [data-focus-visible='true'])
+    :is(.switch__control, .checkbox__control, .radio__control),
+  :is(.switch, .checkbox):focus-visible :is(.switch__control, .checkbox__control),
+  :is(.range-calendar__cell:focus-visible, .range-calendar__cell[data-focus-visible='true'])
+    .range-calendar__cell-button
+) {
+  --tw-ring-offset-width: 0px;
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 1px var(--tw-ring-color, var(--focus));
+}
 :where(button, a[href], input, textarea, select, summary, [role='button']):not(
     :where(.search-field__input, .search-field__clear-button)
   ):focus-visible,
@@ -408,6 +424,12 @@ button:disabled {
   outline: none;
   box-shadow: var(--hh-focus-ring);
   background: var(--hover);
+  color: var(--ink);
+}
+:is(dialog, .settings-subpage) .icon-button:has(> [data-control-icon='close']):focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: var(--hover-pressed);
   color: var(--ink);
 }
 svg:not(
@@ -2674,8 +2696,8 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   box-shadow: none;
 }
 .chat-persona.in-panel .persona:focus-visible .persona-avatar {
-  outline: 2px solid var(--muted);
-  outline-offset: 2px;
+  outline: 1px solid var(--muted);
+  outline-offset: 0;
 }
 .chat-persona.in-panel .persona-avatar {
   width: 104px;
@@ -2755,7 +2777,9 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   color: var(--ink);
   background: none;
 }
-.runs-tabs .runs-tab-label {
+.runs-tabs .hh-icon {
+  width: 18px;
+  height: 18px;
   position: relative;
   z-index: 1;
 }
@@ -2832,6 +2856,12 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 }
 .hh-underline-tabs > .tabs__list-container .tabs__indicator {
   background-color: var(--ink-selected);
+}
+.assistant-scope-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
 }
 .hh-underline-tabs > .tabs__panel {
   padding: 0;
@@ -3013,9 +3043,10 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 }
 .run-item:focus-visible,
 .run-history-related summary:focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: -2px;
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
   border-radius: 5px;
+  box-shadow: none;
 }
 .run-item-text {
   flex: 1;
@@ -3884,12 +3915,15 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  max-width: 100%;
   background: var(--default);
   border-radius: calc(var(--radius) * 2.5);
   padding: var(--hh-space-1);
   gap: 0;
 }
-.auth-tabs button {
+.auth-tabs > button {
+  width: 100%;
   padding: 0 var(--hh-button-padding-x);
   border-radius: var(--hh-button-radius);
   color: var(--muted);
@@ -4529,6 +4563,20 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   font-size: 24px;
   font-weight: 600;
 }
+.channel-detail-identity.notification-detail-identity {
+  flex-wrap: wrap;
+  row-gap: 10px;
+  margin-block-end: 20px;
+}
+.notification-detail-identity h2 {
+  margin: 0;
+}
+.notification-os-mark {
+  width: 28px;
+  height: 28px;
+  background: var(--black);
+  mask: url('../../../../../docs/assets/readme/links/apple.svg') center / contain no-repeat;
+}
 .channel-drawer h3 {
   margin: 24px 0 12px;
   font-size: 14px;
@@ -4579,8 +4627,7 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   color: var(--muted);
 }
 .channel-account-expiry .icon-button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  box-shadow: var(--hh-focus-ring);
 }
 .channel-account-expiry .icon-button svg {
   color: inherit;
@@ -4649,9 +4696,6 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
-}
-.channel-drawer .plugin-tabs {
-  flex-wrap: wrap;
 }
 .dingtalk-account-picker {
   display: grid;
@@ -5045,13 +5089,19 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 }
 .plugin-tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
   flex-shrink: 0;
+}
+.plugin-tabs .tabs__tab {
+  flex: 0 0 auto;
+  width: auto;
 }
 .plugin-tab-layout {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -5189,11 +5239,12 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 }
 .general-local-list .settings-list-row:focus-visible::after {
   border-radius: 12px 12px 0 0;
-  outline: 2px solid var(--muted);
-  outline-offset: -2px;
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
 }
 .general-local-list .settings-list-row:focus-visible {
   outline: 0;
+  box-shadow: none;
 }
 .general-local-list > .setup-channel-row {
   display: grid;
@@ -6600,8 +6651,7 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   white-space: nowrap;
 }
 :is(.memory-create-action, .memory-toolbar-button):focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: 2px;
+  box-shadow: var(--hh-focus-ring);
 }
 .memory-toolbar .ui-select {
   min-width: 0;
@@ -6678,8 +6728,9 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   background: var(--hover);
 }
 .memory-entry:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+  box-shadow: none;
 }
 .memory-entry strong,
 .memory-entry-preview {
@@ -7044,28 +7095,6 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 .output-rules-settings {
   width: 100%;
 }
-.output-zone {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.output-schedule {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--hh-space-2) 18px;
-  padding: 14px;
-}
-.output-reset-hours {
-  grid-column: -2 / -1;
-  justify-self: end;
-}
-.output-schedule .output-rule-error {
-  grid-column: 1 / -1;
-  margin: 0;
-  text-align: end;
-}
 .output-switch {
   width: 40px;
   height: 20px;
@@ -7111,18 +7140,6 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   background: var(--accent-hover);
 }
 
-.output-quiet-times {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
-.output-time-separator {
-  display: grid;
-  place-items: center;
-  block-size: var(--hh-control-height);
-  font-size: 12px;
-  color: var(--faint);
-}
 .settings-time-label {
   display: flex;
   align-items: center;
@@ -7130,10 +7147,6 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   min-height: 18px;
   font-size: 11px;
   color: var(--muted);
-}
-.output-next-day {
-  color: var(--blue);
-  font-size: 10px;
 }
 .settings-time-picker {
   inline-size: max-content;
@@ -7212,27 +7225,6 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   color: var(--ink);
   font-weight: 500;
 }
-.output-cooldown .ui-select {
-  width: var(--settings-select-width);
-  min-height: var(--hh-control-height);
-}
-.output-rules-settings .output-rule-error {
-  color: var(--danger-text, #a73528);
-  font-size: 12px;
-}
-@container (max-width: 460px) {
-  .output-schedule {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .output-quiet-times {
-    flex-wrap: wrap;
-  }
-  .output-schedule .output-rule-error {
-    text-align: start;
-  }
-}
-
 .chat-nav-entry {
   position: relative;
 }
@@ -7569,8 +7561,8 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   outline-offset: 3px;
 }
 .main-chat-color-presets input:focus-visible + .main-chat-color-swatch {
-  outline: 2px solid var(--muted);
-  outline-offset: 3px;
+  outline: 1px solid var(--muted);
+  outline-offset: 0;
 }
 .main-chat-custom-color,
 .main-chat-custom-color label {

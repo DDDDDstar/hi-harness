@@ -17,6 +17,8 @@ Runtime 在当前执行机上发现、探测和安装 CLI。Pi 的可用性探�
 
 会话准备期间，基础上下文就绪即可开始首轮提示词插件处理。续轮插件沿用首轮之后的顺序，同时用本地召回和首轮插件返回的候选执行一次记忆评估与注入。
 
+For direct Main turns with Memory enabled, the host can recall original messages omitted from the current history input. It searches the same conversation within the preceding 30 minutes using the local recent index. At most two recent candidates share the existing relevance assessment with durable memory. The final three results can include one original message with source attribution. This adds a bounded local SQLite read and indexing step to prompt preparation.
+
 `main.ts` 只负责进程入口和信号；`bootstrap/application.ts` 装配 Identity、AgentDefineProvider、共享 Storage、插件宿主、持久队列、Runtime/采集服务与 Nest Gateway。公开配置和依赖注入在 `src/api.ts`。
 
 发行可通过 `RuntimeServiceDependencies.shellEnvironment` 为 Codex / Pi 的 shell 命令提供环境变量，沿内置 Runtime 装配传给 Runtime Host，由已授权的连接管理生命周期；普通配置文件与 HTTP 请求不能指定该工厂。具体代理和登录实现归发行依赖。

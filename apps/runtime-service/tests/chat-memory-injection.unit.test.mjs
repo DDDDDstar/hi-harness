@@ -12,6 +12,14 @@ const context = {
 const recall = (items, source = 'pa') => ({ source, partial: false, items });
 const parse = (text) =>
   text ? JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) : { items: [] };
+const recentMessage = (messageId, text) => ({
+  conversation: { sourceKind: 'hi', connectionId: 'connection', conversationId: 'launch-chat' },
+  messageId,
+  sentAt: '2026-12-03T10:00:00Z',
+  sourceRevision: 1,
+  authorId: 'qa',
+  text,
+});
 
 test('one Top3 across sources: exact full text dedup, strict confidence floor and no unknown-score promotion', async () => {
   const result = await compileMemoryInjection(context, {
@@ -113,6 +121,71 @@ test('automatic recall uses native Codex Luna and degrades locally without spend
   assert.equal(nativeCalls.length, 2);
 });
 
+test('one assessment combines bounded recent originals and durable memories with source attribution', async () => {
+  const original = recentMessage('m1', 'QA passed for this release.');
+  let calls = 0;
+  const result = await compileMemoryInjection(context, {
+    query: 'Can we release?',
+    recalls: [recall([{ memoryId: 'release', content: 'Security approval is required.' }])],
+    recent: [
+      original,
+      recentMessage('m2', 'The build took nine minutes.'),
+      recentMessage('m3', 'Third result'),
+    ],
+    assessor: {
+      async assess(_context, { candidates }) {
+        calls++;
+        assert.deepEqual(
+          candidates.map(({ snippets }) => snippets[0].content),
+          ['Security approval is required.', original.text, 'The build took nine minutes.'],
+        );
+        return [
+          { id: candidates[0].id, confidence: 0.83 },
+          { id: candidates[1].id, relevant: true },
+          { id: candidates[2].id, confidence: 0.7, relevant: true },
+        ];
+      },
+    },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(parse(result.text).items, [
+    {
+      source: 'recent',
+      message: {
+        sourceKind: 'hi',
+        conversationId: 'launch-chat',
+        messageId: 'm1',
+        sentAt: original.sentAt,
+        authorId: 'qa',
+      },
+      content: original.text,
+    },
+    {
+      source: 'local',
+      path: 'local/release',
+      confidence: 0.83,
+      content: 'Security approval is required.',
+    },
+  ]);
+});
+
+test('one relevant original wins a tied verdict without displacing the durable context', async () => {
+  const result = await compileMemoryInjection(context, {
+    query: 'Release status?',
+    recalls: [recall(['Plan', 'Approval', 'Owner'].map((content) => ({ content })))],
+    recent: [recentMessage('m1', 'QA passed.'), recentMessage('m2', 'The build is ready.')],
+    assessor: {
+      async assess(_context, { candidates }) {
+        return candidates.map(({ id }) => ({ id, relevant: true }));
+      },
+    },
+  });
+  assert.deepEqual(
+    parse(result.text).items.map(({ content }) => content),
+    ['QA passed.', 'Plan', 'Approval'],
+  );
+});
+
 test('desktop local fallback injects one verified local match when the judge is unavailable', async () => {
   const local = { memoryId: 'local-match', content: '合成用户喜欢番茄。' };
   for (const failure of [
@@ -124,6 +197,7 @@ test('desktop local fallback injects one verified local match when the judge is 
   ]) {
     const result = await compileMemoryInjection(context, {
       query: '我爱吃什么？',
+      recent: [recentMessage('m1', 'I like tomatoes.')],
       recalls: [
         recall([local, { memoryId: 'other', content: '另一条本地候选。' }]),
         recall([{ content: '远端候选。' }], 'remote'),

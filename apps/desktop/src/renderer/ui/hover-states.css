@@ -344,7 +344,7 @@ summary:not(:where(.tab-card-hit)):active {
   button.pill.primary,
   .onboarding .login-form button.auth-submit.pill,
   .onboarding .setup-nav-actions > button.primary,
-  .onboarding .setup-followup-content footer > button.primary,
+  .onboarding .setup-followup-content > .setup-step-body > footer > button.primary,
   .budget-form-actions > button.primary,
   button.user-question-send,
   .questionnaire-card button[type='submit'],
@@ -373,8 +373,14 @@ summary:not(:where(.tab-card-hit)):active {
   )
 ) {
   --hh-hover-base: var(--hh-primary-background);
-  --hh-hover-overlay: color-mix(in srgb, var(--hh-primary-foreground) 4%, transparent);
-  --hh-pressed-overlay: color-mix(in srgb, var(--hh-primary-foreground) 8%, transparent);
+  --hh-hover-overlay: var(
+    --hh-primary-hover-overlay,
+    color-mix(in srgb, var(--hh-primary-foreground) 4%, transparent)
+  );
+  --hh-pressed-overlay: var(
+    --hh-primary-pressed-overlay,
+    color-mix(in srgb, var(--hh-primary-foreground) 8%, transparent)
+  );
   background-color: var(--hh-primary-background);
   background-image: none;
   color: var(--hh-primary-foreground);
@@ -470,6 +476,55 @@ summary:not(:where(.tab-card-hit)):active {
 :is(.cr-button, .cr-link):enabled:hover {
   filter: none;
 }
+:is(
+    .button--ghost:not(:where(.button--icon-only, .channel-connect)),
+    .account-link,
+    .auth-method-switch,
+    .password-reveal,
+    .cr-link,
+    .channel-disconnect,
+    .user-question-skip,
+    .followup-link,
+    .settings-key-link,
+    .cr-groups .cr-prompt .cr-button,
+    .setup-layout .channel-account-list .channel-connect
+  ):not(:disabled, [disabled], [aria-disabled='true'], [data-disabled='true']):not(
+    :where(
+      [role='tab'],
+      [role='option'],
+      [role^='menuitem'],
+      [aria-pressed='true'],
+      [aria-selected='true']
+    )
+  ):is(:hover, [data-hovered='true']) {
+  --hh-hover-base: transparent;
+  --hh-hover-overlay: transparent;
+  --button-bg-hover: transparent;
+  background: transparent;
+  color: var(--ink-selected);
+
+  &:is(
+    .account-link:not(:where(footer > .account-link, .setup-footer .account-link)),
+    .followup-link,
+    .settings-key-link,
+    .cr-prompt :is(.cr-button, .cr-link)
+  ) {
+    color: color-mix(in srgb, var(--blue) 78%, var(--ink-selected));
+  }
+
+  &:not(
+    :where(
+      .account-link:not(:where(footer > .account-link, .setup-footer .account-link)),
+      .followup-link,
+      .settings-key-link,
+      .cr-prompt :is(.cr-button, .cr-link),
+      .channel-connect
+    )
+  ) {
+    font-weight: 600;
+  }
+}
+
 :is(.runs-tabs button, .items-switch button, .auth-tabs button, .model-picker-sources button):not(
     :disabled
   ):not([aria-disabled='true']):not([data-disabled='true']):hover {
@@ -662,8 +717,8 @@ summary:not(:where(.tab-card-hit)):active {
   background-image: linear-gradient(var(--hover), var(--hover));
 }
 .ui-select-option[data-state='checked']:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 .ui-select-option:not([data-disabled]):active {
   background-color: var(--hh-option-base);
@@ -833,8 +888,14 @@ input:is([type='checkbox'], [type='radio']):not([role='switch']):not(.visually-h
   .button.button--primary {
     --button-bg: var(--hh-primary-background);
     --button-fg: var(--hh-primary-foreground);
-    --hh-hover-overlay: color-mix(in srgb, var(--hh-primary-foreground) 4%, transparent);
-    --hh-pressed-overlay: color-mix(in srgb, var(--hh-primary-foreground) 8%, transparent);
+    --hh-hover-overlay: var(
+      --hh-primary-hover-overlay,
+      color-mix(in srgb, var(--hh-primary-foreground) 4%, transparent)
+    );
+    --hh-pressed-overlay: var(
+      --hh-primary-pressed-overlay,
+      color-mix(in srgb, var(--hh-primary-foreground) 8%, transparent)
+    );
     box-shadow: inset 0 0 0 1px var(--hh-primary-border);
     &:is(:disabled, [aria-disabled='true'], [data-disabled='true']) {
       --button-bg: var(--default);

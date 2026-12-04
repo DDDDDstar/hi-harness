@@ -400,12 +400,16 @@ export function SchedulesPanel({
         <Tabs.ListContainer>
           <Tabs.List aria-label={t('settings.schedules.schedules')}>
             <Tabs.Tab id="current" data-ui-tooltip={currentScopeHint}>
-              {t('settings.refinement.currentChat')}
-              <Tabs.Indicator />
+              <span className="assistant-scope-label">
+                {t('settings.refinement.currentChat')}
+                <Tabs.Indicator />
+              </span>
             </Tabs.Tab>
             <Tabs.Tab id="all">
-              {t('settings.refinement.allSchedules')}
-              <Tabs.Indicator />
+              <span className="assistant-scope-label">
+                {t('settings.refinement.allSchedules')}
+                <Tabs.Indicator />
+              </span>
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>

@@ -76,9 +76,19 @@ export function mediaModelForm(definition: Definition): PluginUiModule['mount'] 
     const serviceFor = (url: string) =>
       services.find((service) => service.url === url.replace(/\/+$/, ''));
     const section = document.createElement('section');
-    section.innerHTML = `<button type="button" class="setup-suite setup-model-card" aria-haspopup="dialog"><strong></strong><span class="setup-card-actions"><span data-action></span></span><span class="setup-model-caption" role="status"></span><span class="setup-model-description"></span></button>`;
+    if (image) {
+      section.className = 'settings-field-group';
+      section.innerHTML = `<header class="settings-field-group-heading"><h3></h3></header>
+        <div class="settings-group settings-rows-card"><button type="button" class="settings-navigation-row" aria-haspopup="dialog">
+          <span class="settings-form-copy"><strong class="settings-form-label"></strong><span class="settings-form-description" role="status"></span></span>
+          <span class="settings-navigation-action" data-action></span>
+        </button></div>`;
+      section.querySelector('h3')!.textContent = locale === 'en' ? 'Image generation' : '图像生成';
+    } else {
+      section.innerHTML = `<button type="button" class="setup-suite setup-model-card" aria-haspopup="dialog"><strong></strong><span class="setup-card-actions"><span data-action></span></span><span class="setup-model-caption" role="status"></span><span class="setup-model-description"></span></button>`;
+      section.querySelector('.setup-model-description')!.textContent = description;
+    }
     section.querySelector('strong')!.textContent = title;
-    section.querySelector('.setup-model-description')!.textContent = description;
     function notify(target: Element, text: string, tone: 'default' | 'danger', persistent = false) {
       if (ctx.showFeedback && target instanceof HTMLElement) {
         target.textContent = '';
@@ -87,34 +97,26 @@ export function mediaModelForm(definition: Definition): PluginUiModule['mount'] 
     }
     const edit = section.querySelector('button')!;
     const action = section.querySelector('[data-action]')!;
-    const summary = section.querySelector('.setup-model-caption')!;
+    const summary = section.querySelector('[role=status]')!;
     element.append(section);
     let current: Saved | null = null,
       loaded = false,
       dialog: HTMLDialogElement | undefined;
     function render(value: JsonValue) {
       current = value as Saved | null;
-      const source =
-        image && nativeAvailable && !current?.enabled
-          ? native
-          : current && (!image || current.enabled)
-            ? (serviceFor(current.baseUrl)?.name ?? custom)
-            : t.unset;
-      const model =
-        image && !current?.enabled
-          ? nativeAvailable
-            ? locale === 'en'
-              ? 'Current GPT session'
-              : '跟随 GPT 会话'
-            : t.unset
-          : current?.hasApiKey
-            ? current.enabled
-              ? current.verified
-                ? current.model
-                : t.pending
-              : t.disabled
-            : t.unset;
-      summary.textContent = source === model ? source : [source, model].join(' · ');
+      if (image && !current?.enabled) {
+        summary.textContent = nativeAvailable ? native : t.unset;
+      } else {
+        const source = current ? (serviceFor(current.baseUrl)?.name ?? custom) : t.unset;
+        const model = current?.hasApiKey
+          ? current.enabled
+            ? current.verified
+              ? current.model
+              : t.pending
+            : t.disabled
+          : t.unset;
+        summary.textContent = source === model ? source : [source, model].join(' · ');
+      }
       loaded = true;
     }
     async function load() {
@@ -179,6 +181,11 @@ export function mediaModelForm(definition: Definition): PluginUiModule['mount'] 
       key.placeholder = current?.hasApiKey ? t.savedKey : 'API Key';
       enabled.checked = current?.hasApiKey ? current.enabled : true;
       modal.querySelector('h2')!.textContent = title;
+      if (image) {
+        const help = document.createElement('p');
+        help.textContent = description;
+        form.querySelector('.settings-form-body')!.prepend(help);
+      }
       const reusableKey = () =>
         Boolean(current?.hasApiKey && url.value.trim() === current.baseUrl && !key.value.trim());
       function fillModels(ids: readonly string[], selected: string) {

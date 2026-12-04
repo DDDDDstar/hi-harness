@@ -64,6 +64,7 @@
 }
 :root[data-native-titlebar='true']
   dialog.drawer[open]:not(
+    .content-dialog,
     .prd-dialog,
     .pet-confirm-dialog,
     .storage-confirm,

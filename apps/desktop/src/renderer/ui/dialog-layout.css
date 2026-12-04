@@ -10,6 +10,7 @@ dialog.drawer[open],
 
 dialog[open]:not(.drawer):not(.developer-tools),
 dialog.drawer[open]:is(
+    .content-dialog,
     .prd-dialog,
     .pet-confirm-dialog,
     .storage-confirm,
@@ -28,6 +29,23 @@ dialog.drawer[open]:is(
   max-width: var(--hh-dialog-available-width);
   max-height: var(--hh-dialog-available-height);
   overscroll-behavior: contain;
+}
+
+dialog.drawer.content-dialog[open] {
+  width: min(var(--hh-dialog-width), var(--hh-dialog-available-width));
+  height: min(640px, var(--hh-dialog-available-height));
+  min-height: 0;
+  overflow: hidden;
+}
+
+.content-dialog > .detail-panel {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.content-dialog .detail-head > span[tabindex='-1'] {
+  outline: none;
 }
 
 dialog.settings-dialog[open] {
@@ -69,6 +87,7 @@ dialog.goal-detail-dialog[open] {
 
 /* 大型设置、文档与详情弹窗以自身投影和轻雾化背景分层。 */
 dialog[open]:is(
+    .content-dialog,
     .settings-dialog,
     .settings-form-dialog,
     .memory-dialog,
@@ -85,6 +104,7 @@ dialog[open]:is(
 }
 
 dialog[open]:is(
+    .content-dialog,
     .settings-dialog,
     .settings-form-dialog,
     .memory-dialog,
@@ -106,6 +126,7 @@ dialog[open]:is(
 /* ::backdrop 不继承 dialog 的自定义属性，按文档主题直接设置对应底色。 */
 :root:is(.dark, [data-theme='dark'])
   dialog[open]:is(
+    .content-dialog,
     .settings-dialog,
     .settings-form-dialog,
     .memory-dialog,

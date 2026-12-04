@@ -137,11 +137,7 @@ function MetricControl({
   const shadow = name.endsWith('-shadow') || name.endsWith('-focus-ring');
   if (shadow) {
     const choices = name.endsWith('-focus-ring')
-      ? [
-          'none',
-          '0 0 0 2px var(--focus)',
-          '0 0 0 var(--ring-offset-width) var(--background), 0 0 0 calc(var(--ring-offset-width) + 2px) var(--focus)',
-        ]
+      ? ['none', '0 0 0 1px var(--focus)']
       : ['none', 'var(--field-shadow)', 'var(--surface-shadow)', 'var(--overlay-shadow)'];
     return (
       <label className="wb-metric-control">
@@ -155,7 +151,7 @@ function MetricControl({
             <option key={choice} value={choice}>
               {
                 (name.endsWith('-focus-ring')
-                  ? [wbText('none'), wbText('fieldFocus'), wbText('buttonFocus')]
+                  ? [wbText('none'), wbText('thinFocus')]
                   : [
                       wbText('none'),
                       wbText('fieldShadow'),

@@ -76,6 +76,8 @@ export interface ConversationExecutionPort {
 }
 export interface ConversationContextPort {
   supportsIncrementalHistory?: boolean;
+  /** Request a bounded, same-authority history snapshot for direct Main turns. */
+  prepareRecentMainMessages?: boolean;
   compile(
     context: RequestContext,
     input: {
@@ -125,6 +127,8 @@ export interface ConversationContextPort {
       continuationOnly?: true;
       truncatedHistory?: true;
       messages: readonly MessageView[];
+      /** Earlier Main chat messages eligible for optional memory recall. */
+      recentMainMessages?: readonly MessageView[];
       trigger: MessageView;
       binding?: ConversationBinding;
       /** Recorded Agent loops of this conversation, for rebuilding a lost native session. */

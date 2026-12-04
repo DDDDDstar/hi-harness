@@ -791,7 +791,9 @@ function SidechatEditor({
           <Input
             variant="secondary"
             required={needsName}
-            placeholder={edit.kind === 'session' ? t('desktop.chatTimeline.untitledSideChat') : ''}
+            {...(edit.kind === 'session'
+              ? { placeholder: t('desktop.chatTimeline.untitledSideChat') }
+              : {})}
             maxLength={120}
             value={name}
             disabled={locked}

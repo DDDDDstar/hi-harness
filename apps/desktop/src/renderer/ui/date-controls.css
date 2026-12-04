@@ -874,7 +874,7 @@
 }
 .hh-date-input:has(> .hh-date-input-value[aria-invalid='true']):focus-within {
   outline: none;
-  box-shadow: 0 0 0 2px var(--danger);
+  border-color: var(--danger);
 }
 .hh-date-input > [data-hh-date-proxy] {
   display: none;

@@ -5,6 +5,21 @@ import { applyDesktopTheme } from './theme-style.js';
 export type DesktopColorMode = 'light' | 'dark';
 export const workbenchColorModeRequest = 'hh-workbench-color-mode-request';
 const colorModeKey = 'hh.desktop.color-mode';
+const accentKey = 'hh.desktop.accent';
+export const desktopAccents = {
+  default: ['black', 'white'],
+  blue: ['desktop-preset-blue', 'snow'],
+  green: ['success', 'success-foreground'],
+  amber: ['warning', 'warning-foreground'],
+  red: ['danger', 'danger-foreground'],
+} as const;
+type DesktopAccent = keyof typeof desktopAccents;
+export const desktopAccentChoices = Object.keys(desktopAccents) as DesktopAccent[];
+
+function desktopAccent(value: string | null | undefined): DesktopAccent {
+  return desktopAccentChoices.find((choice) => choice === value) ?? 'default';
+}
+
 const colorModeChange = 'hh-desktop-color-mode-change';
 
 export function isWorkbenchPagePreview() {
@@ -32,22 +47,54 @@ export function applyDesktopColorMode(
   root.dataset.theme = mode === 'dark' ? 'dark' : 'default';
   root.style.colorScheme = mode;
   applyDesktopTheme(theme, target);
+  const themeAccent = root.style.getPropertyValue('--accent') || 'var(--desktop-preset-blue)';
+  root.style.setProperty('--accent', `var(--desktop-accent-color, ${themeAccent})`);
+  for (const [property, override] of [
+    ['hh-primary-background', 'color'],
+    ['hh-primary-border', 'color'],
+    ['hh-primary-foreground', 'foreground'],
+  ] as const) {
+    root.style.setProperty(
+      `--${property}`,
+      `var(--desktop-accent-${override}, ${theme.colors[property]})`,
+    );
+  }
   if (changed) target.dispatchEvent(new Event(colorModeChange));
 }
 
-function readSavedDesktopColorMode(): DesktopColorMode {
+function readPreference(key: string) {
   try {
-    return window.localStorage.getItem(colorModeKey) === 'dark' ? 'dark' : 'light';
+    return window.localStorage.getItem(key);
   } catch {
-    return 'light';
+    return null;
   }
 }
 
+function applyDesktopAccent(accent: DesktopAccent) {
+  const root = document.documentElement;
+  root.dataset.desktopAccent = accent;
+  const [color, foreground] = desktopAccents[accent];
+  if (accent === 'default') {
+    root.style.removeProperty('--desktop-accent-color');
+    root.style.removeProperty('--desktop-accent-foreground');
+    root.style.removeProperty('--accent-foreground');
+  } else {
+    root.style.setProperty('--desktop-accent-color', `var(--${color})`);
+    root.style.setProperty('--desktop-accent-foreground', `var(--${foreground})`);
+    root.style.setProperty('--accent-foreground', 'var(--desktop-accent-foreground)');
+  }
+  document.dispatchEvent(new Event(colorModeChange));
+}
+
 export function initializeDesktopColorMode() {
-  applyDesktopColorMode(readSavedDesktopColorMode());
+  const restoreMode = () =>
+    applyDesktopColorMode(readPreference(colorModeKey) === 'dark' ? 'dark' : 'light');
+  const restoreAccent = () => applyDesktopAccent(desktopAccent(readPreference(accentKey)));
+  restoreMode();
+  restoreAccent();
   window.addEventListener('storage', (event) => {
-    if (event.key === colorModeKey || event.key === null)
-      applyDesktopColorMode(readSavedDesktopColorMode());
+    if (event.key === colorModeKey || event.key === null) restoreMode();
+    if (event.key === accentKey || event.key === null) restoreAccent();
   });
 }
 
@@ -72,4 +119,25 @@ function subscribe(onChange: () => void) {
 
 export function useDesktopColorMode() {
   return useSyncExternalStore(subscribe, readAppliedDesktopColorMode);
+}
+
+function readAppliedAccent() {
+  return desktopAccent(document.documentElement.dataset.desktopAccent);
+}
+
+export function useDesktopAccent() {
+  return useSyncExternalStore(subscribe, readAppliedAccent);
+}
+
+export function setDesktopAccent(value: string) {
+  const accent = desktopAccent(value);
+  if (accent === readAppliedAccent()) return;
+  if (!isWorkbenchPagePreview()) {
+    try {
+      window.localStorage.setItem(accentKey, accent);
+    } catch {
+      // The current window can still apply the preference without storage.
+    }
+  }
+  applyDesktopAccent(accent);
 }

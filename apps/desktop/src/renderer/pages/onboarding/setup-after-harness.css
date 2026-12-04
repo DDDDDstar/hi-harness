@@ -51,29 +51,34 @@
   margin: 2px 0 0;
   color: var(--muted);
 }
-.setup-permission small {
-  color: var(--muted);
-}
-.setup-permission small::before {
-  content: '';
-  display: inline-block;
-  inline-size: 9px;
-  block-size: 9px;
-  margin-inline-end: 6px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.setup-permission small[data-state='on']::before {
-  background: #18834b;
-}
-.setup-permission small[data-state='off']::before {
-  background: #c53c3c;
-}
 .setup-followup-scroll {
   overflow-y: auto;
   min-height: 0;
   overscroll-behavior: contain;
   padding: 2px;
+}
+.setup-access-scroll {
+  --setup-access-fade-size: 24px;
+  --setup-access-fade-top: 0px;
+  --setup-access-fade-bottom: 0px;
+  scroll-padding-block: var(--setup-access-fade-size);
+}
+.setup-access-scroll[data-fade-bottom] {
+  --setup-access-fade-bottom: var(--setup-access-fade-size);
+}
+.setup-access-scroll[data-fade-top] {
+  --setup-access-fade-top: var(--setup-access-fade-size);
+}
+.setup-access-scroll:is([data-fade-top], [data-fade-bottom]) {
+  --setup-access-fade: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--setup-access-fade-top),
+    #000 calc(100% - var(--setup-access-fade-bottom)),
+    transparent
+  );
+  -webkit-mask-image: var(--setup-access-fade);
+  mask-image: var(--setup-access-fade);
 }
 .setup-suite {
   border: 1px solid var(--line);
@@ -98,22 +103,76 @@
 html:has(.onboarding .setup-progress) {
   --setup-cool-glow: #eaf3fc;
   --setup-warm-glow: #fff1e4;
+  --setup-cool-glow-tint: #dbeaff;
+  --setup-warm-glow-tint: #ffe2d6;
+  --setup-green-glow: rgb(213 236 217 / 40%);
+  --setup-cool-glow-center: calc(50% - min(9vw, 100px)) 40%;
+  --setup-warm-glow-center: calc(50% + min(9vw, 100px)) 51%;
+  min-height: 100dvh;
   background:
     radial-gradient(
-      ellipse min(36vw, 360px) min(39vh, 300px) at calc(50% - min(9vw, 100px)) 40%,
-      var(--setup-cool-glow),
-      transparent 100%
-    ),
-    radial-gradient(
-      ellipse min(38vw, 390px) min(40vh, 320px) at calc(50% + min(9vw, 100px)) 51%,
-      var(--setup-warm-glow),
-      transparent 100%
-    ),
+        ellipse min(17vw, 165px) min(21vh, 150px) at 48% 72%,
+        var(--setup-green-glow),
+        transparent 100%
+      )
+      fixed,
     var(--app);
 }
 html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   --setup-cool-glow: #202c3f;
   --setup-warm-glow: #30251e;
+  --setup-cool-glow-tint: #243856;
+  --setup-warm-glow-tint: #412820;
+  --setup-green-glow: rgb(40 64 52 / 32%);
+}
+html:has(.onboarding .setup-progress)::before,
+html:has(.onboarding .setup-progress)::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+html:has(.onboarding .setup-progress)::before {
+  transform-origin: var(--setup-cool-glow-center);
+  background: radial-gradient(
+    ellipse min(36vw, 360px) min(39vh, 300px) at var(--setup-cool-glow-center),
+    var(--setup-glow-fill, var(--setup-cool-glow)),
+    transparent 100%
+  );
+}
+html:has(.onboarding .setup-progress)::after {
+  z-index: -2;
+  transform-origin: var(--setup-warm-glow-center);
+  background: radial-gradient(
+    ellipse min(38vw, 390px) min(40vh, 320px) at var(--setup-warm-glow-center),
+    var(--setup-glow-fill, var(--setup-warm-glow)),
+    transparent 100%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.onboarding .setup-progress)::before {
+    --setup-glow-fill: var(--setup-cool-glow-tint);
+    opacity: 0.65;
+    animation: setup-cool-glow-breathe 9s ease-in-out infinite;
+  }
+  html:has(.onboarding .setup-progress)::after {
+    --setup-glow-fill: var(--setup-warm-glow-tint);
+    opacity: 0.68;
+    animation: setup-warm-glow-breathe 11s ease-in-out -3s infinite;
+  }
+}
+@keyframes setup-cool-glow-breathe {
+  35% {
+    opacity: 0.98;
+    transform: translate(min(6.5vw, 60px), max(-4vh, -30px)) scale(1.18);
+  }
+}
+@keyframes setup-warm-glow-breathe {
+  35% {
+    opacity: 0.98;
+    transform: translate(max(-6vw, -55px), min(4.2vh, 32px)) scale(1.2);
+  }
 }
 .onboarding:has(.setup-progress) {
   position: relative;
@@ -142,33 +201,35 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
 
 /* Keep navigation outside the scrolling list on every setup screen. */
 .onboarding .setup-nav-actions,
-.onboarding .setup-followup-content footer {
+.onboarding .setup-followup-content > .setup-step-body > footer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(112px, 44%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 44%) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 12px 0 0;
   flex: none;
 }
-.onboarding .setup-nav-actions > :first-child {
+.onboarding .setup-nav-actions > :first-child,
+.onboarding .setup-followup-content > .setup-step-body > footer > :first-child {
   grid-column: 1;
+  grid-row: 1;
   justify-self: start;
 }
 .onboarding .setup-nav-actions > .primary,
-.onboarding .setup-followup-content footer > .primary {
+.onboarding .setup-followup-content > .setup-step-body > footer > .primary {
   grid-column: 2;
   grid-row: 1;
   width: 100%;
   margin: 0;
 }
 .onboarding .setup-nav-actions > :last-child,
-.onboarding .setup-followup-content footer > .account-link {
+.onboarding .setup-followup-content > .setup-step-body > footer > :last-child {
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
 }
 .onboarding .setup-nav-actions .primary,
-.onboarding .setup-followup-content footer .primary,
+.onboarding .setup-followup-content > .setup-step-body > footer .primary,
 .onboarding .login-form .auth-submit {
   min-height: 42px;
   color: white;
@@ -176,7 +237,7 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   border-radius: 24px;
 }
 .onboarding .setup-nav-actions .primary:disabled,
-.onboarding .setup-followup-content footer .primary:disabled,
+.onboarding .setup-followup-content > .setup-step-body > footer .primary:disabled,
 .onboarding .login-form .auth-submit:disabled {
   background: var(--hover);
   color: var(--muted);
@@ -197,11 +258,6 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
 .permission-icon svg {
   width: 17px;
   height: 17px;
-}
-.setup-permission > small {
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--request-muted);
 }
 .setup-permission .pill {
   flex: none;
@@ -230,9 +286,6 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   width: 24px;
   height: 24px;
 }
-.setup-market .detail-panel {
-  background: var(--overlay);
-}
 .setup-market .detail-head > span {
   font-size: 20px;
   font-weight: 650;
@@ -256,12 +309,22 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   border: 0;
 }
 
-.setup-custom-models {
-  border-top: 1px solid var(--line);
-  margin-top: 14px;
-  padding-top: 14px;
+dialog.settings-form-dialog.setup-custom-model-dialog {
+  width: min(360px, calc(100vw - 32px));
 }
-.setup-custom-models > .settings-group,
+.setup-custom-model-dialog .model-settings-list {
+  gap: 0;
+  margin-top: 0;
+}
+.setup-custom-model-dialog .model-settings-list:empty {
+  display: none;
+}
+.setup-custom-model-dialog .model-settings-row {
+  position: relative;
+}
+.setup-custom-model-dialog .model-settings-row + .model-settings-row {
+  border-top: var(--hh-divider-width) dashed var(--settings-divider);
+}
 .setup-suite .runtime-conversation-models {
   border: 0;
   padding: 0;
@@ -356,6 +419,11 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   height: 13px;
 }
 
+.setup-model-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .setup-main-picker {
   display: grid;
   gap: 10px;
@@ -365,6 +433,10 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
   align-items: center;
   justify-content: space-between;
   font-size: 15px;
+}
+.setup-models-scroll > .setup-main-picker > header {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .setup-main-picker > .account-link {
   justify-self: start;
@@ -468,63 +540,10 @@ html:is(.dark, [data-theme='dark']):has(.onboarding .setup-progress) {
 .onboarding-account-actions > .cr-actions {
   margin: 0;
 }
-.onboarding-account-actions > .onboarding-sign-out {
-  margin-inline-start: auto;
-  flex-shrink: 0;
-}
-
-/* The shell stays in place across all four steps; only its middle content changes. */
-.onboarding.setup-fixed-shell {
-  height: 100dvh;
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr);
-  overflow: hidden;
-  padding-block: 60px;
-}
-.onboarding.setup-fixed-shell .onboarding-panel:has(> .setup-progress) {
-  position: relative;
-  align-self: center;
-  height: min(100%, 590px);
-  padding-block: 38px 64px;
-  justify-content: flex-start;
-}
-.onboarding.setup-fixed-shell .setup-progress {
-  position: absolute;
-  inset: 0 0 auto;
-  margin: 0;
-}
-.onboarding.setup-fixed-shell .onboarding-panel footer {
-  position: absolute;
-  inset: auto 0 0;
-}
-.onboarding.setup-fixed-shell .onboarding-panel > .login-form {
-  margin-block: auto;
-  position: static;
-}
-.onboarding.setup-fixed-shell .login-form > .auth-submit {
-  position: absolute;
-  bottom: 0;
-  left: 28%;
-  width: 44%;
-  margin: 0;
-}
-.onboarding.setup-fixed-shell .login-form > .account-link {
-  position: absolute;
-  bottom: -30px;
-  right: 0;
-}
-
-html:has(.setup-fixed-shell),
-body:has(.setup-fixed-shell) {
-  height: 100%;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-.onboarding.setup-fixed-shell > .login-language-settings {
-  position: absolute;
-  top: 20px;
-  right: clamp(12px, 4vw, 56px);
-  z-index: 2;
+.harness-pick-cli-details + .onboarding-account-actions {
+  margin-block-start: 16px;
+  padding-block-start: 12px;
+  border-block-start: var(--hh-divider-width) solid var(--border);
 }
 
 /* Keep all four connector rows visible in the fixed onboarding content region. */
@@ -598,13 +617,6 @@ body:has(.setup-fixed-shell) {
   color: var(--blue);
 }
 
-.setup-connections-suite .settings-list-entry > .channel-connect {
-  flex: 0 0 92px;
-  width: 92px;
-  padding-inline: 0;
-  text-align: center;
-}
-
 /* The access cards use the panel width, without the settings page's extra gutters. */
 .setup-followup-content > .auth-title {
   flex: none;
@@ -624,29 +636,9 @@ body:has(.setup-fixed-shell) {
   font-weight: 600;
 }
 
-/* Shared card edges; connector actions and chevrons each have a stable column. */
+/* The list owns its insets in both the standalone and embedded layouts. */
 .setup-followup .setup-connections-suite {
   padding: 12px 16px;
-}
-.setup-followup .setup-connections-suite .settings-list-entry {
-  padding-inline: 0;
-}
-.setup-followup .setup-connections-suite .settings-list-entry:has(> .channel-connect) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px 14px;
-  align-items: center;
-  gap: 10px;
-  padding-inline: 0;
-}
-.setup-connections-suite .settings-list-row:has(+ .channel-connect) {
-  grid-template-columns: 32px minmax(0, 1fr);
-}
-.setup-connections-suite .settings-list-entry > .channel-connect {
-  justify-self: end;
-  text-align: right;
-}
-.setup-connections-suite .settings-list-entry > svg {
-  justify-self: end;
 }
 
 .onboarding .setup-final-actions button.pill.primary[aria-busy='true'] {
@@ -745,39 +737,4 @@ body:has(.setup-fixed-shell) {
   font-size: 12px;
   color: var(--muted);
   background: transparent;
-}
-
-/* Signed-out forms keep their controls in flow; fixed setup footers do not apply. */
-.onboarding.signed-out-welcome {
-  position: relative;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-.onboarding.signed-out-welcome > .login-language-settings {
-  position: absolute;
-  top: 20px;
-  right: clamp(12px, 4vw, 56px);
-  z-index: 2;
-}
-.onboarding.signed-out-welcome .onboarding-panel {
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.onboarding.signed-out-welcome .login-form {
-  margin: 0;
-}
-.onboarding.signed-out-welcome .restart-onboarding-link {
-  position: static;
-  align-self: center;
-  margin: 16px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-html:has(.signed-out-welcome),
-body:has(.signed-out-welcome) {
-  height: 100%;
-  overflow: hidden;
 }

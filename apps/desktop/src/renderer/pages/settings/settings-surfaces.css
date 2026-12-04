@@ -1,10 +1,26 @@
 /* 统一设置分组底板，深色以弹窗表面为基准略微提亮。 */
-:is(.settings-dialog, .settings-form-dialog, .settings-form-group, .partner-archive) {
+:is(
+  .settings-dialog,
+  .settings-form-dialog,
+  .settings-form-group,
+  .partner-archive,
+  .notification-subscriptions,
+  .notification-permission,
+  .notification-info
+) {
   --hh-settings-surface: var(--white);
   --hh-settings-field-surface: var(--hh-settings-surface);
 }
 :root:is(.dark, [data-theme='dark'])
-  :is(.settings-dialog, .settings-form-dialog, .settings-form-group, .partner-archive) {
+  :is(
+    .settings-dialog,
+    .settings-form-dialog,
+    .settings-form-group,
+    .partner-archive,
+    .notification-subscriptions,
+    .notification-permission,
+    .notification-info
+  ) {
   --hh-settings-surface: color-mix(in srgb, var(--overlay) 94%, var(--white));
   --hh-settings-field-surface: color-mix(in srgb, var(--hh-settings-surface) 90%, var(--ink));
   --hh-settings-secondary-action-background: var(--hh-settings-field-surface);
@@ -13,15 +29,15 @@
   --settings-group: var(--hh-settings-surface);
 }
 .settings-form-group,
+.notification-subscriptions,
+.notification-permission,
+.notification-info,
 .settings-dialog
   :is(
     .settings-general-group,
     .settings-group,
     .background-budget-card,
-    :is(.settings-body, .settings-subpage-body) .surface,
-    .notification-subscriptions,
-    .notification-permission,
-    .notification-info
+    :is(.settings-body, .settings-subpage-body) .surface
   ) {
   border: var(--hh-card-border-width) solid var(--border);
   border-radius: 12px;
@@ -85,12 +101,18 @@ dialog.settings-form-dialog {
   --field-focus: var(--hh-settings-field-surface);
   --hh-control-border-width: var(--hh-card-border-width);
   --field-border-width: var(--hh-card-border-width);
-  border: var(--hh-control-border-width) solid var(--field-border);
+  border: var(--hh-control-border-width) solid var(--hh-field-border-color, var(--field-border));
   background-color: var(--field-background);
 }
 
 /* 独立动作共享内距、描边和键盘焦点，完整列表行仍作为导航入口。 */
-:is(.settings-dialog, .settings-form-dialog, .settings-form-group)
+:is(
+    .settings-dialog,
+    .settings-form-dialog,
+    .settings-form-group,
+    .notification-subscriptions,
+    .notification-permission
+  )
   :is(
     .settings-list-entry > .channel-connect,
     .settings-row-action,
@@ -159,7 +181,7 @@ dialog.settings-form-dialog {
     opacity: var(--hh-disabled-opacity);
   }
 }
-:is(.settings-dialog, .settings-form-group)
+:is(.settings-dialog, .settings-form-group, .notification-subscriptions, .notification-permission)
   :is(
     .settings-list-entry > .channel-connect,
     :where(.settings-field-group-heading .settings-field-group-actions) .pill.primary,

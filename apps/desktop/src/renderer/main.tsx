@@ -33,6 +33,9 @@ import './ui/selection-typography.css';
 import './ui/menu-spacing.css';
 import './host/native-titlebar.js';
 import './app/nonchat-layout.css';
+import './pages/onboarding/setup-layout.css';
+import './pages/onboarding/setup-forms.css';
+import './pages/onboarding/setup-harness-cards.css';
 
 if (import.meta.env.DEV && (location.hash === '#ui-workbench' || isWorkbenchPagePreview())) {
   applyWorkbenchMode(readWorkbenchMode());

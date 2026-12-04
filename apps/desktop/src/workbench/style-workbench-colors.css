@@ -112,8 +112,8 @@
   background: var(--app);
 }
 .ui-workbench .wb-cf-swatch:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
   box-shadow: none;
 }
 .wb-cf-interaction-group {
@@ -193,8 +193,8 @@
   background: var(--hover-pressed);
 }
 .ui-workbench .wb-cf-state:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
   box-shadow: none;
 }
 .wb-cf-source {

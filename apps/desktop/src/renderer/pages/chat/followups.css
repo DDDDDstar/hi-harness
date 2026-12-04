@@ -281,8 +281,8 @@
   opacity: 1;
 }
 .inspiration-popover .idea-row:focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: -2px;
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
 }
 .inspiration-popover .idea-icon {
   width: var(--hh-idea-menu-icon-size);

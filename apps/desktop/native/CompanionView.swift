@@ -18,6 +18,7 @@ private struct CompanionGoalIcon: Shape {
 
 struct CompanionPetView: View {
     @ObservedObject var model: DesktopCompanion
+    @State private var pointerInside = false
     @State private var hovered = false
     private var labelScale: Double { min(model.petScale, 1) }
     var body: some View {
@@ -64,7 +65,13 @@ struct CompanionPetView: View {
         }
         .frame(width: model.petWindowSize.width, height: model.petWindowSize.height)
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
+        .onHover { pointerInside = $0 }
+        .task(id: pointerInside) {
+            if !pointerInside && hovered {
+                do { try await Task.sleep(for: companionHoverExitDelay) } catch { return }
+            }
+            hovered = pointerInside
+        }
         .contextMenu {
             Button(DesktopLanguage.text("打开主聊", "Open Main Chat")) { model.open() }
             Button(model.isMuted ? DesktopLanguage.text("恢复提醒", "Resume notifications") : DesktopLanguage.text("安静一小时", "Mute for one hour")) { model.mute() }

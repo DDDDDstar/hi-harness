@@ -1,0 +1,81 @@
+dialog.drawer.content-dialog.connection-flow-dialog[open] {
+  width: min(420px, var(--hh-dialog-available-width));
+  height: fit-content;
+  min-height: 0;
+  max-height: var(--hh-dialog-available-height);
+}
+
+dialog.connection-flow-dialog > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  max-height: calc(var(--hh-dialog-available-height) - var(--hh-overlay-border-width) * 2);
+  padding: 20px 24px 24px;
+  overflow: hidden;
+}
+
+dialog.connection-flow-dialog .detail-head {
+  flex: none;
+  gap: 12px;
+  margin: 0;
+}
+
+dialog.connection-flow-dialog .detail-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+dialog.connection-flow-dialog > .detail-panel > .connection-state {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  min-height: 0;
+  gap: 16px;
+  margin: 0;
+  padding: 20px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.connection-flow-dialog .connection-state-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+}
+
+dialog.connection-flow-dialog .connection-state-copy {
+  min-width: 0;
+  max-width: 100%;
+}
+
+dialog.connection-flow-dialog .connection-state-copy h2 {
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+dialog.connection-flow-dialog .connection-state-copy p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+dialog.connection-flow-dialog .connection-state-actions {
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+dialog.connection-flow-dialog .connection-state-actions :is(.pill, .channel-connect) {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--hh-button-height);
+  padding-block: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  dialog.connection-flow-dialog > .detail-panel {
+    padding: 16px 20px 20px;
+  }
+}

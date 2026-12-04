@@ -1,3 +1,4 @@
+import { Chip } from '@heroui/react/chip';
 import { Icon } from '../../ui/components.js';
 import { t } from '../../i18n/locale.js';
 
@@ -34,6 +35,21 @@ export function SetupModelCard({
       </span>
       {description && <span className="setup-model-description">{description}</span>}
     </button>
+  );
+}
+
+export function SetupModelStatus({ ready }: { ready: boolean }) {
+  return (
+    <Chip
+      className="setup-model-status"
+      size="sm"
+      variant="soft"
+      color={ready ? 'success' : 'default'}
+    >
+      <Chip.Label>
+        {t(ready ? 'settings.onboarding.ready' : 'settings.onboarding.notReady')}
+      </Chip.Label>
+    </Chip>
   );
 }
 

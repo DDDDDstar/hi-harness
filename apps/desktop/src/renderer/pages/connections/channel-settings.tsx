@@ -15,6 +15,7 @@ import { client } from '../../host/chat-client.js';
 import { windowsHost } from '../../host/desktop-bridge.js';
 import { nativeDesktop } from '../../host/native-channels.js';
 import { ConnectionState } from './connection-progress.js';
+import { ConnectionFlowDialog, usesConnectionFlowDialog } from './connection-flow-dialog.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { Icon } from '../../ui/components.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
@@ -172,6 +173,8 @@ export function ApplicationPicker({
       </button>
     );
   }
+  const compactConnection = selected && usesConnectionFlowDialog(selected.pluginId);
+  const SelectedDialog = compactConnection ? ConnectionFlowDialog : Drawer;
   return (
     <>
       <Drawer
@@ -350,9 +353,9 @@ export function ApplicationPicker({
       </Drawer>
       <OverlayPresence>
         {selected && (
-          <Drawer
-            title={t('market.title')}
-            className="connector-market"
+          <SelectedDialog
+            title={compactConnection ? selected.presentation.name : t('market.title')}
+            className={compactConnection ? '' : 'connector-market'}
             onClose={() => setSelected(undefined)}
           >
             <ConnectionState
@@ -411,7 +414,7 @@ export function ApplicationPicker({
                 )
               )}
             </ConnectionState>
-          </Drawer>
+          </SelectedDialog>
         )}
       </OverlayPresence>
     </>

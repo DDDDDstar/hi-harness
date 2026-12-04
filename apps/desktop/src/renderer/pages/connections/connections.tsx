@@ -1,6 +1,8 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { ConnectionDialog as Drawer } from './connection-dialog.js';
 export { useChannelAuthorization } from './channel-authorization.js';
+import { Button } from '@heroui/react/button';
+import { Chip } from '@heroui/react/chip';
 import { connectionFailure as failure, useChannelAuthorization } from './channel-authorization.js';
 import { presentation, hasSetup, setupHost } from '../../app/desktop-presentation.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
@@ -8,6 +10,7 @@ import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
 import { ApplicationPicker, ConnectionSettings } from './channel-settings.js';
 import { CapabilityDirectory } from './channel-capabilities.js';
 import { ConnectionState } from './connection-progress.js';
+import { ConnectionFlowDialog, usesConnectionFlowDialog } from './connection-flow-dialog.js';
 import { connectionAccountLabel, desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsListCount } from '../settings/settings.js';
 import { SettingsListRow } from '../settings/settings-list-row.js';
@@ -35,6 +38,7 @@ import {
 
 import type { CliState } from '../../../setup-api.js';
 import './connections-home.css';
+import './feishu-connection-detail.css';
 
 export function useConnectorCliStatus(connectionScope: string | undefined) {
   const [status, setStatus] = useState<CliState['status']>();
@@ -400,7 +404,7 @@ export function ConnectionsPanel({
       {item.presentation.logo ? <img src={item.presentation.logo} alt="" /> : <Icon name="apps" />}
     </span>
   );
-  const connectLabel = (item: ChannelConnectionView) =>
+  const connectLabel = (item: ChannelConnectionView, listAction: boolean) =>
     authorization.busyId === item.connectionId
       ? t('settings.connections.connecting')
       : authorization.continueId === item.connectionId
@@ -409,22 +413,24 @@ export function ConnectionsPanel({
           ? t('settings.connections.signInAgain')
           : item.lastError === 'unavailable'
             ? t('settings.connections.retryConnection')
-            : t('settings.connections.connect');
-  const connectButton = (item: ChannelConnectionView) => (
-    <button
+            : t(onboarding && listAction ? 'setup.connect' : 'settings.connections.connect');
+  const connectButton = (item: ChannelConnectionView, listAction = false) => (
+    <Button
       className="channel-connect"
-      disabled={
+      variant={onboarding && !listAction ? 'primary' : 'ghost'}
+      size="sm"
+      isDisabled={
         busy ||
         Boolean(authorization.busyId) ||
         (Boolean(item.presentation.deviceCapability) &&
           !windowsDevice(item) &&
           (!nativeDesktop || deviceState === 'unsupported' || deviceState === 'unknown'))
       }
-      onClick={() => void connect(item).catch((error) => setError(failure(error)))}
-      aria-label={`${connectLabel(item)} ${item.presentation.name}`}
+      onPress={() => void connect(item).catch((error) => setError(failure(error)))}
+      aria-label={`${connectLabel(item, listAction)} ${item.presentation.name}`}
     >
-      {connectLabel(item)}
-    </button>
+      {connectLabel(item, listAction)}
+    </Button>
   );
   const accountRows = visibleItems?.filter(
     (item) =>
@@ -454,13 +460,20 @@ export function ConnectionsPanel({
               )}
           </>
         }
-        logo={item.presentation.logo}
+        logo={
+          onboarding && item.presentation.deviceCapability === 'system-notifications' ? (
+            <Icon name="computer" />
+          ) : (
+            item.presentation.logo
+          )
+        }
         description={
           onboarding ? [account, label(item)].filter(Boolean).join(' · ') : (account ?? '')
         }
         ready={connected(item)}
         status={label(item)}
-        action={(!signedIn(item) || needsPermission(item)) && connectButton(item)}
+        arrowOnHover={onboarding}
+        action={(!signedIn(item) || needsPermission(item)) && connectButton(item, true)}
         onOpen={() => {
           setSelectedId(item.connectionId);
           setConfirmDisconnect(false);
@@ -668,6 +681,17 @@ export function ConnectionsPanel({
   }
   const statePage = selected && connectionPage(selected);
   const macNotifications = selected && localDevice(selected);
+  const isFeishuDetail = selected?.pluginId === 'feishu';
+  const feishuGroup = isFeishuDetail ? 'settings-form-group feishu-detail-group' : undefined;
+  const feishuStatusColor =
+    !isFeishuDetail || authorization.busyId === selected.connectionId
+      ? 'default'
+      : connected(selected)
+        ? 'success'
+        : selected.state === 'reauthorization_required' ||
+            authorization.continueId === selected.connectionId
+          ? 'warning'
+          : 'default';
   const connectedApp = selected?.state === 'connected' && !selected.presentation.deviceCapability;
   const contributions = [
     ...(management ? [management] : []),
@@ -809,9 +833,9 @@ export function ConnectionsPanel({
       <div className={onboarding ? 'channel-account-list' : 'settings-group connection-list'}>
         {onboarding && accountRows?.filter(localDevice).map(accountRow)}
         {onboarding && suggestionsFailed && !catalogError && (
-          <button className="pill" onClick={() => setRevision((n) => n + 1)}>
+          <Button className="pill" variant="secondary" onPress={() => setRevision((n) => n + 1)}>
             {t('market.retry')}
-          </button>
+          </Button>
         )}
         {items &&
           suggestedApps
@@ -835,15 +859,17 @@ export function ConnectionsPanel({
                   logo={view.logo}
                   description={view.description + ' · ' + t('settings.connections.disconnected')}
                   ready={false}
-                  status=""
+                  arrowOnHover={onboarding}
                   action={
-                    <button
+                    <Button
                       className="channel-connect"
-                      disabled={busy || !!authorization.busyId}
-                      onClick={() => void start()}
+                      variant="ghost"
+                      size="sm"
+                      isDisabled={busy || !!authorization.busyId}
+                      onPress={() => void start()}
                     >
-                      {t('settings.connections.connect')}
-                    </button>
+                      {t(onboarding ? 'setup.connect' : 'settings.connections.connect')}
+                    </Button>
                   }
                   onOpen={() => {
                     if (!busy && !authorization.busyId) void start();
@@ -857,13 +883,9 @@ export function ConnectionsPanel({
             name="Composio"
             logo="./composio.svg"
             description={t('setup.browseComposio')}
-            status=""
-            action={
-              <button className="channel-connect" onClick={() => setMarketOpen(true)}>
-                {t('market.browse')}
-              </button>
-            }
+            rowActionLabel={t('setup.connect')}
             ready={false}
+            arrowOnHover
             onOpen={() => setMarketOpen(true)}
           />
         )}
@@ -894,6 +916,10 @@ export function ConnectionsPanel({
                 connectionId={selected.connectionId}
               />
             </Drawer>
+          ) : statePage && usesConnectionFlowDialog(selected.pluginId) ? (
+            <ConnectionFlowDialog title={selected.presentation.name} onClose={close}>
+              {statePage}
+            </ConnectionFlowDialog>
           ) : (
             <Drawer
               title={t(marketApp ? 'market.title' : 'settings.nav.connections')}
@@ -902,11 +928,26 @@ export function ConnectionsPanel({
             >
               {statePage || (
                 <>
-                  <div className={'channel-detail-scroll' + (connectedApp ? ' cap-detail' : '')}>
-                    <div className="channel-detail-identity">
-                      {logo(selected)}
-                      <div>
+                  <div
+                    className={`channel-detail-scroll${connectedApp ? ' cap-detail' : ''}${isFeishuDetail ? ' feishu-connection-detail' : ''}`}
+                  >
+                    <div
+                      className={`channel-detail-identity${macNotifications ? ' notification-detail-identity' : ''}`}
+                    >
+                      {macNotifications ? (
+                        <span className="channel-logo" aria-hidden="true">
+                          <span className="notification-os-mark" />
+                        </span>
+                      ) : (
+                        logo(selected)
+                      )}
+                      <div className={isFeishuDetail ? 'feishu-detail-title' : undefined}>
                         <h2>{selected.presentation.name}</h2>
+                        {isFeishuDetail && (
+                          <Chip size="sm" variant="soft" color={feishuStatusColor} role="status">
+                            <Chip.Label>{label(selected)}</Chip.Label>
+                          </Chip>
+                        )}
                         {connectedApp && account && (
                           <div className="cap-identity-account">
                             <Icon name="person" />
@@ -914,10 +955,28 @@ export function ConnectionsPanel({
                           </div>
                         )}
                       </div>
-                      <span className={`channel-status ${connected(selected) ? 'connected' : ''}`}>
-                        <i />
-                        {label(selected)}
-                      </span>
+                      {macNotifications ? (
+                        <Chip
+                          size="sm"
+                          variant="soft"
+                          color={
+                            needsPermission(selected)
+                              ? 'warning'
+                              : connected(selected)
+                                ? 'success'
+                                : 'default'
+                          }
+                        >
+                          <Chip.Label>{label(selected)}</Chip.Label>
+                        </Chip>
+                      ) : !isFeishuDetail ? (
+                        <span
+                          className={`channel-status ${connected(selected) ? 'connected' : ''}`}
+                        >
+                          <i />
+                          {label(selected)}
+                        </span>
+                      ) : null}
                     </div>
                     <PluginTabs
                       key={selected.connectionId}
@@ -941,7 +1000,7 @@ export function ConnectionsPanel({
                       }
                     >
                       {!macNotifications && !connectedApp && selected.presentation.summary && (
-                        <p>{selected.presentation.summary}</p>
+                        <p className="channel-detail-summary">{selected.presentation.summary}</p>
                       )}
                       {!management &&
                         connected(selected) &&
@@ -1018,7 +1077,6 @@ export function ConnectionsPanel({
                         <>
                           <section className="notification-permission">
                             <div className="notification-permission-row">
-                              <Icon name="shield" />
                               <div>
                                 <h3>{t('settings.connections.requiredPermissions')}</h3>
                                 <span>{selected.presentation.permissions.join(' · ')}</span>
@@ -1037,6 +1095,11 @@ export function ConnectionsPanel({
                                 </button>
                               )}
                             </div>
+                            {needsPermission(selected) && (
+                              <p className="notification-detail-state" role="status">
+                                {t('settings.connections.couldNotReadSystemNotifications')}
+                              </p>
+                            )}
                           </section>
                           <NotificationApplicationList
                             onSaved={(count) => {
@@ -1065,12 +1128,10 @@ export function ConnectionsPanel({
                         )}
                       {selected.presentation.sources.length > 0 && (
                         <details
-                          className={macNotifications ? 'notification-info' : 'cap-sources'}
-                          open={
-                            macNotifications
-                              ? undefined
-                              : !connectedApp || !selected.subscriptionsSupported
+                          className={
+                            macNotifications ? 'notification-info' : (feishuGroup ?? 'cap-sources')
                           }
+                          open={!connectedApp || !selected.subscriptionsSupported}
                         >
                           <summary>
                             {t(
@@ -1080,7 +1141,7 @@ export function ConnectionsPanel({
                                   ? 'cap.receiving'
                                   : 'settings.connections.informationReceived',
                             )}
-                            {macNotifications && <Icon name="chevron" />}
+                            {(macNotifications || isFeishuDetail) && <Icon name="chevron" />}
                           </summary>
                           {macNotifications && selected.presentation.summary && (
                             <p>{selected.presentation.summary}</p>
@@ -1091,7 +1152,7 @@ export function ConnectionsPanel({
                             const lastEventAt = selected.sourceLatestEventAt?.[source.id];
                             return (
                               <div className="channel-feature channel-source" key={source.id}>
-                                <Icon name={sourceIcons[source.icon]} />
+                                {!macNotifications && <Icon name={sourceIcons[source.icon]} />}
                                 <span>{source.name}</span>
                                 {(polling || source.eventApp) && (
                                   <dl className="channel-source-times">
@@ -1137,7 +1198,6 @@ export function ConnectionsPanel({
                           {macNotifications &&
                             selected.presentation.abilities.map((ability) => (
                               <div className="channel-feature" key={ability}>
-                                <Icon name="check" />
                                 <span>{ability}</span>
                               </div>
                             ))}
@@ -1164,7 +1224,7 @@ export function ConnectionsPanel({
                       {!macNotifications &&
                         !connectedApp &&
                         selected.presentation.abilities.length > 0 && (
-                          <section>
+                          <section className={feishuGroup}>
                             <h3>{t('settings.connections.whatHhCanDo')}</h3>
                             {selected.presentation.abilities.map((ability) => (
                               <div className="channel-feature" key={ability}>
@@ -1177,10 +1237,12 @@ export function ConnectionsPanel({
                       {!macNotifications &&
                         !connectedApp &&
                         selected.presentation.permissions.length > 0 && (
-                          <section>
+                          <section className={feishuGroup}>
                             <h3>{t('settings.connections.requiredPermissions')}</h3>
                             {selected.presentation.permissions.map((permission) => (
-                              <p key={permission}>{permission}</p>
+                              <p className="channel-permission-copy" key={permission}>
+                                {permission}
+                              </p>
                             ))}
                           </section>
                         )}

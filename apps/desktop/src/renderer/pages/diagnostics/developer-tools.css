@@ -70,7 +70,7 @@
   cursor: var(--cursor-disabled);
 }
 .developer-tools :is(button, input, summary):not(.ui-select, .icon-button):focus-visible {
-  outline: 2px solid var(--muted, #777);
+  outline: 1px solid var(--muted, #777);
   outline-offset: -1px;
 }
 .developer-tabs {

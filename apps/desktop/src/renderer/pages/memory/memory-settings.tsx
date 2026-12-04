@@ -357,11 +357,9 @@ export function MemorySettingsPage() {
                 variant="secondary"
                 type="password"
                 autoComplete="off"
-                placeholder={
-                  retainingCredentials && direct?.hasApiKey
-                    ? t('settings.memorySettings.leaveBlankToKeepThe')
-                    : ''
-                }
+                {...(retainingCredentials && direct?.hasApiKey
+                  ? { placeholder: t('settings.memorySettings.leaveBlankToKeepThe') }
+                  : {})}
                 value={draft.apiKey ?? ''}
                 aria-label={t('settings.memorySettings.memoryGenerationApiCredential')}
                 onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}

@@ -71,19 +71,5 @@ export function PetGifFrame({
     const image = frames?.[frame];
     if (image) canvas.current?.getContext('2d')?.putImageData(image, 0, 0);
   }, [frames, frame]);
-  return (
-    <canvas
-      ref={canvas}
-      width={frameWidth}
-      height={frameHeight}
-      aria-hidden="true"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-      }}
-    />
-  );
+  return <canvas ref={canvas} width={frameWidth} height={frameHeight} aria-hidden="true" />;
 }

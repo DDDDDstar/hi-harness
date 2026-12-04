@@ -29,6 +29,8 @@ internal sealed class CompanionWindow : Window
     private readonly TextBlock badge = new() { Foreground = Brushes.White, Margin = new Thickness(4,0,4,0) };
     private readonly Border counter;
     private readonly DispatcherTimer animation = new();
+    private readonly DispatcherTimer hoverExit = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private bool pointerInside;
     private readonly string preference;
     private readonly DesktopWindow main;
     private readonly WindowsPets pets;
@@ -100,8 +102,19 @@ internal sealed class CompanionWindow : Window
         panel.PlacementTarget = grid;
         panel.Child = BuildPanel();
         panel.VerticalOffset = -8;
-        MouseEnter += (_, e) => { RefreshLabel(); FollowPointer(e.GetPosition(sprite)); };
-        MouseLeave += (_, _) => { RefreshLabel(); ResetPointer(); };
+        MouseEnter += (_, e) => {
+            hoverExit.Stop();
+            pointerInside = true;
+            RefreshLabel();
+            FollowPointer(e.GetPosition(sprite));
+        };
+        MouseLeave += (_, _) => hoverExit.Start();
+        hoverExit.Tick += (_, _) => {
+            hoverExit.Stop();
+            pointerInside = false;
+            RefreshLabel();
+            ResetPointer();
+        };
         pets.Changed += RefreshAppearance;
         RefreshAppearance();
         SourceInitialized += (_, _) => {
@@ -309,7 +322,7 @@ internal sealed class CompanionWindow : Window
 
     private void RefreshLabel()
     {
-        var hovered = IsMouseOver || panel.IsOpen;
+        var hovered = pointerInside || panel.IsOpen;
         labelDot.Fill = snapshot == null ? PanelMuted : Brushes.MediumSeaGreen;
         label.Text = hovered ? main.PetText("pet.viewMessages") : state switch {
             "waiting" => main.PetText("pet.action"),
@@ -622,6 +635,6 @@ internal sealed class CompanionWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         panel.IsOpen = false; pets.Changed -= RefreshAppearance;
-        animation.Stop(); SystemParameters.StaticPropertyChanged -= SettingsChanged; base.OnClosed(e);
+        hoverExit.Stop(); animation.Stop(); SystemParameters.StaticPropertyChanged -= SettingsChanged; base.OnClosed(e);
     }
 }

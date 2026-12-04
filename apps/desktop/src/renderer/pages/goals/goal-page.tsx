@@ -301,6 +301,7 @@ export function CreateGoalDialog({
     <Drawer
       title={t('desktop.goal.create')}
       className="prd-dialog goal-form-dialog"
+      focusTitleOnOpen
       onClose={onClose}
     >
       <form

@@ -4,13 +4,18 @@ import {
   type BackgroundBudgetReminderStage,
   type BackgroundBudgetSnapshot,
   type ContextPack,
+  type PromptMemoryRecall,
+  type RecentMessageHit,
   type RequestContext,
 } from '@hh/contracts';
 import type { ConversationContextPort } from '@hh/conversations';
 import type { PluginHost } from '@hh/plugin-sdk';
 import { compileMemoryInjection, type MemoryContextAssessor } from '../memory/memory-context.js';
-import type { PromptMemoryRecall } from '@hh/contracts';
 import { createPromptService } from '@hh/prompts';
+
+export interface ConversationMemoryRecall extends PromptMemoryRecall {
+  recent?: readonly RecentMessageHit[];
+}
 
 type ReadBudgetPolicy = (
   context: RequestContext,
@@ -34,7 +39,7 @@ export async function transformConversationPrompt(
   input: Parameters<ConversationContextPort['compile']>[1],
   pack: ContextPack,
   memory: {
-    local?: PromptMemoryRecall | Promise<PromptMemoryRecall | undefined> | undefined;
+    local?: ConversationMemoryRecall | Promise<ConversationMemoryRecall | undefined> | undefined;
     assessor?: MemoryContextAssessor | undefined;
     localFallback?: (() => Promise<PromptMemoryRecall['items'][number] | undefined>) | undefined;
   } = {},
@@ -59,6 +64,7 @@ export async function transformConversationPrompt(
       compileMemoryInjection(context, {
         query: recallQuery,
         recalls: [...(local ? [local] : []), ...pluginRecalls],
+        ...(local?.recent?.length ? { recent: local.recent } : {}),
         ...(recent ? { context: recent } : {}),
         ...(input.previousMemoryContext ? { previous: input.previousMemoryContext } : {}),
         ...(memory.assessor ? { assessor: memory.assessor } : {}),

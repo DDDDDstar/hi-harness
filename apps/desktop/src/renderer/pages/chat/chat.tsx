@@ -2605,8 +2605,13 @@ export function ChatView({
       <Tabs.ListContainer className="runs-tabs-container">
         <Tabs.List className="runs-tabs" aria-label={t('desktop.chat.assistantInfo')}>
           {panelTabs.map((tab) => (
-            <Tabs.Tab key={tab} id={tab}>
-              <span className="runs-tab-label">{panelTabLabel(tab)}</span>
+            <Tabs.Tab
+              key={tab}
+              id={tab}
+              aria-label={panelTabLabel(tab)}
+              data-ui-tooltip={panelTabLabel(tab)}
+            >
+              <Icon name={tab === 'runs' ? 'list' : tab === 'schedules' ? 'clock' : 'person'} />
               <Tabs.Indicator />
             </Tabs.Tab>
           ))}
@@ -2633,12 +2638,16 @@ export function ChatView({
             <Tabs.ListContainer>
               <Tabs.List aria-label={t('desktop.chat.traceScope')}>
                 <Tabs.Tab id="mine">
-                  {t('desktop.chat.humanOnly')}
-                  <Tabs.Indicator />
+                  <span className="assistant-scope-label">
+                    {t('desktop.chat.humanOnly')}
+                    <Tabs.Indicator />
+                  </span>
                 </Tabs.Tab>
                 <Tabs.Tab id="all">
-                  {t('desktop.chat.all')}
-                  <Tabs.Indicator />
+                  <span className="assistant-scope-label">
+                    {t('desktop.chat.all')}
+                    <Tabs.Indicator />
+                  </span>
                 </Tabs.Tab>
               </Tabs.List>
             </Tabs.ListContainer>

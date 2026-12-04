@@ -1,3 +1,4 @@
+import { Icon } from '../../ui/components.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { transitionLanguage } from '../onboarding/setup-transition.js';
 import { useState } from 'react';
@@ -21,7 +22,7 @@ export function LanguageSettings({ login = false, disabled = false } = {}) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   async function change(value: string) {
-    if (!isDesktopLanguage(value) || busy || value === preferred) return;
+    if (disabled || !isDesktopLanguage(value) || busy || value === preferred) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -44,7 +45,13 @@ export function LanguageSettings({ login = false, disabled = false } = {}) {
         }
         appearance="compact"
         triggerIcon={
-          <span aria-hidden="true">{options.find((item) => item.value === preferred)?.prefix}</span>
+          login ? (
+            <Icon name="globe" />
+          ) : (
+            <span aria-hidden="true">
+              {options.find((item) => item.value === preferred)?.prefix}
+            </span>
+          )
         }
         value={preferred}
         options={options}

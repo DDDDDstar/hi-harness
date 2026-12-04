@@ -152,6 +152,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     { entry: LiveSession; baseline: PendingContext }
   >();
   const compiler: typeof sourceCompiler = {
+    prepareRecentMainMessages: sourceCompiler.prepareRecentMainMessages === true,
     async compile(context, input) {
       const current =
         input.background?.sessionPolicy === 'fresh'

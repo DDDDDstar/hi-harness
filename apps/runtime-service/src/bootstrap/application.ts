@@ -20,7 +20,10 @@ import {
   observeForConversation,
 } from '@hh/model-usage';
 import { attachModelUsageSqlite, attachPromptCaptureSqlite } from '@hh/model-usage/sqlite';
-import { transformConversationPrompt } from './conversations/conversation-prompts.js';
+import {
+  transformConversationPrompt,
+  type ConversationMemoryRecall,
+} from './conversations/conversation-prompts.js';
 import {
   assessRecallWithDecision,
   codexRecallProvider,
@@ -121,6 +124,7 @@ import {
   dataScopeKey,
   hostTimezone,
   type BackgroundAdmission,
+  type RecentRecallOptions,
   type DataScope,
   type RequestContext,
   type AccountRequestContext,
@@ -734,7 +738,7 @@ async function startWithProvider(
         context: RequestContext,
         input: ConversationCompileInput,
         fallbackMinSimilarity?: number,
-      ) => Promise<import('@hh/contracts').PromptMemoryRecall | undefined>)
+      ) => Promise<ConversationMemoryRecall | undefined>)
     | undefined;
   let scopedPreferenceRules:
     | ((context: RequestContext, text: string) => Promise<readonly { content: string }[]>)
@@ -789,6 +793,7 @@ async function startWithProvider(
                 const {
                   userIdentity: _suppliedIdentity,
                   memoryRecall: _suppliedMemoryRecall,
+                  recentMainMessages: _recentMainMessages,
                   scopedPreferences: _suppliedScopedPreferences,
                   ...currentInput
                 } = input;
@@ -829,6 +834,7 @@ async function startWithProvider(
         }),
       )
     : undefined;
+  if (compiler && config.memory?.enabled) compiler.prepareRecentMainMessages = true;
   const skillTools = createSkillToolService({
     read: async (context, name, file, origin) =>
       readSkillDocument(
@@ -2118,6 +2124,43 @@ async function startWithProvider(
         return describeGenerationConfig(context, saved);
       },
     };
+    async function prepareRecentRecall(
+      context: RequestContext,
+      input: ConversationCompileInput,
+    ): Promise<RecentRecallOptions | undefined> {
+      if (!recentMemory || !input.recentMainMessages?.length) return undefined;
+      const conversation = {
+        sourceKind: 'agent-main' as const,
+        connectionId: 'local-runtime',
+        conversationId: input.conversation.conversationId,
+      };
+      const inContext = new Set(input.messages.map(({ messageId }) => messageId));
+      const messages = input.recentMainMessages
+        .filter(({ messageId, text }) => !inContext.has(messageId) && text.length <= 4_000)
+        .map((message) => ({
+          op: 'upsert' as const,
+          messageId: message.messageId,
+          sourceRevision: 1,
+          sentAt: message.createdAt,
+          authorRole: message.role,
+          text: message.text,
+        }));
+      if (!messages.length) return undefined;
+      const triggerTime = Date.parse(input.trigger.createdAt);
+      try {
+        await recentMemory.ingest(context, { conversation, messages });
+        return {
+          conversations: [conversation],
+          from: new Date(triggerTime - 30 * 60_000).toISOString(),
+          limit: 6,
+        };
+      } catch (error) {
+        log.error('memory_recall.recent_index_failed', {
+          code: error instanceof ApplicationError ? error.code : 'unavailable',
+        });
+        return undefined;
+      }
+    }
     recallLocalMemory = async (context, input, fallbackMinSimilarity) => {
       const query = Array.from(input.trigger.text.trim()).slice(0, 4096).join('');
       if (!query || !publishedMemoryStore) return undefined;
@@ -2131,8 +2174,13 @@ async function startWithProvider(
         // A short follow-up ("发布", "把 id 给我") only makes sense next to what came just before it.
         const previous = input.messages.filter((message) => message.seq < input.trigger.seq).at(-1);
         const recent = previous ? Array.from(previous.text.trim()).slice(-300).join('') : '';
+        const recentOptions =
+          fallbackMinSimilarity === undefined
+            ? await prepareRecentRecall(context, input)
+            : undefined;
         const result = await publishedMemoryStore.recall(context, {
           query,
+          ...(recentOptions ? { recent: recentOptions } : {}),
           ...(recent && fallbackMinSimilarity === undefined ? { context: recent } : {}),
           mode,
           // Foreground recall must not wait on graph model availability.
@@ -2154,8 +2202,19 @@ async function startWithProvider(
                 (channel) => channel.state !== 'not_requested' && channel.reason,
               )?.reason
             : result.channels[mode].reason;
+        const inContext = new Set(input.messages.map(({ messageId }) => messageId));
+        const visibleRecent = input.recentMainMessages
+          ? new Map(input.recentMainMessages.map((message) => [message.messageId, message]))
+          : undefined;
+        const recentHits = result.recent?.items.filter(({ messageId, text, authorRole }) => {
+          const original = visibleRecent?.get(messageId);
+          return (
+            original?.text === text && original.role === authorRole && !inContext.has(messageId)
+          );
+        });
         return {
           source: 'pa',
+          ...(recentHits?.length ? { recent: recentHits } : {}),
           partial: result.partial,
           ...(reason ? { reason } : {}),
           items: items.map((item) => ({

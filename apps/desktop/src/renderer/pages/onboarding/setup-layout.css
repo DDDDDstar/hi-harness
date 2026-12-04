@@ -1,0 +1,607 @@
+/* 新手引导共用用户确认的 Figma 布局，业务控件与交互继续复用现有实现。 */
+@font-face {
+  font-family: Inter;
+  src: url('../../../../../../website/assets/inter-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.onboarding.setup-layout {
+  --setup-layout-max-width: 1120px;
+  --setup-page-inset: 56px;
+  --setup-column-gap: 64px;
+  --setup-content-inset: calc(
+    var(--setup-page-inset) + max(0px, (100vw - var(--setup-layout-max-width)) / 2)
+  );
+  --setup-story-track: minmax(220px, 0.7fr);
+  --setup-panel-track: minmax(0, 1.32fr);
+  --setup-header-top: 20px;
+  --setup-header-height: 36px;
+  --setup-header-gap: 16px;
+  --setup-header-notice: 0px;
+  --setup-safe-block: calc(
+    var(--setup-header-top) + var(--setup-header-height) + var(--setup-header-gap) +
+      var(--setup-header-notice)
+  );
+  --setup-panel-viewport-inset: calc(var(--setup-safe-block) * 2);
+  /* 以第二步收起时的五个 Agent 和页脚为共用高度基准。 */
+  --setup-panel-height: min(608px, calc(100dvh - var(--setup-panel-viewport-inset)));
+  --setup-panel-padding: 24px;
+  --setup-panel-radius: calc(var(--spacing) * 5);
+  --setup-panel-border: rgb(255 255 255 / 90%);
+  --setup-panel-fill-start: 54%;
+  --setup-panel-fill-end: 68%;
+  --setup-panel-shadow: 0 40px 80px -10px rgb(6 25 50 / 12%);
+  --hh-primary-hover-overlay: color-mix(in srgb, var(--hh-primary-foreground) 20%, transparent);
+  --hh-primary-pressed-overlay: color-mix(in srgb, var(--hh-primary-foreground) 27%, transparent);
+  /* 用窗口边界确定两栏共同的中线，避免内容高度参与视口容器的尺寸计算。 */
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  padding: var(--setup-safe-block) 0;
+  /* 左栏从窗口边缘起排，表单沿用居中内容区的列宽和留白。 */
+  grid-template-columns:
+    [story-start] var(--setup-content-inset) var(--setup-story-track)
+    var(--setup-column-gap) [panel-start] var(--setup-panel-track) [panel-end] var(
+      --setup-content-inset
+    );
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  align-items: center;
+  overflow: hidden;
+}
+
+.setup-layout .welcome-story {
+  --setup-pet-size: clamp(120px, 25dvh, 182.85px);
+  --setup-pet-offset: calc(var(--setup-pet-size) * 0.154);
+  grid-column: story-start / panel-start;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
+  max-block-size: 100%;
+  padding: 0 20px;
+  overflow-y: auto;
+}
+
+.setup-layout .welcome-story-content {
+  align-self: center;
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.setup-layout .welcome-story-content:has(> .welcome-companion) {
+  padding-inline-start: var(--setup-pet-offset);
+}
+
+.setup-layout .welcome-wordmark {
+  position: absolute;
+  top: var(--setup-header-top);
+  /* 横向使用左栏内容的起点，纵向继续贴齐页头。 */
+  display: flex;
+  align-items: center;
+  height: var(--setup-header-height);
+  letter-spacing: normal;
+}
+
+.setup-layout .setup-brand-mark {
+  width: 24px;
+  height: auto;
+}
+
+.onboarding.setup-layout > .login-language-settings {
+  position: absolute;
+  top: var(--setup-header-top);
+  right: var(--setup-content-inset);
+  margin: 0;
+  z-index: 1;
+}
+
+.setup-layout > .login-language-settings .ui-select {
+  height: var(--setup-header-height);
+  border-color: transparent;
+  background: var(--field-background);
+}
+
+.setup-layout:has(> .login-language-settings > p) {
+  --setup-header-notice: 36px;
+}
+
+.setup-layout > .login-language-settings > p {
+  margin: 0;
+  max-width: min(44ch, calc(100vw - 2 * var(--setup-page-inset)));
+}
+
+.setup-layout .welcome-companion {
+  flex: none;
+  width: var(--setup-pet-size);
+  margin: 0 0 3.58px;
+  padding: 0;
+  text-align: left;
+  /* 图集保留透明留白，让角色实际轮廓与下方文案对齐。 */
+  transform: translateX(calc(-1 * var(--setup-pet-offset)));
+}
+
+.setup-layout .welcome-orbit {
+  width: var(--setup-pet-size);
+  height: var(--setup-pet-size);
+}
+
+.setup-layout .welcome-orbit .avatar {
+  width: calc(var(--setup-pet-size) * 0.9474);
+  height: calc(var(--setup-pet-size) * 0.9474);
+}
+
+.setup-layout .welcome-copy {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 40px;
+}
+
+.setup-layout .welcome-title-mark {
+  display: block;
+  flex: none;
+  color: var(--ink-selected);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  font-size: clamp(36px, 4.8vw, 52px);
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.setup-layout .welcome-copy h1 {
+  margin: 0;
+  color: var(--ink-selected);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.7px;
+}
+
+.setup-layout .welcome-story-content > p {
+  margin: 18px 0 0;
+  color: var(--auth-muted);
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.onboarding.setup-layout .onboarding-panel.setup-stage-panel {
+  grid-column: panel-start / panel-end;
+  grid-row: 1;
+  align-self: center;
+  width: 100%;
+  height: var(--setup-panel-height);
+  min-width: 0;
+  min-height: 0;
+  max-height: var(--setup-panel-height);
+  padding: var(--setup-panel-padding);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  border: var(--hh-control-border-width) solid var(--setup-panel-border);
+  border-radius: var(--setup-panel-radius);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--field-background) var(--setup-panel-fill-start), transparent),
+    color-mix(in srgb, var(--field-background) var(--setup-panel-fill-end), transparent)
+  );
+  box-shadow: var(--setup-panel-shadow);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  overflow: auto;
+}
+
+.setup-layout .setup-stage-panel > .setup-progress {
+  container-type: inline-size;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  margin-bottom: 20px;
+}
+
+.setup-layout .setup-progress-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(3px, 1.5cqi, 8px);
+  width: 100%;
+  min-height: 22px;
+  font-size: clamp(10px, 3cqi, 12px);
+}
+
+.setup-layout .setup-progress-track > :is(span, button) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.setup-layout .setup-progress-track > i {
+  flex: 0 1 clamp(4px, 2.5cqi, 14px);
+}
+
+.setup-layout .setup-stage-panel .auth-title > :is(h1, h2) {
+  color: var(--ink-selected);
+}
+
+.setup-layout .setup-progress .setup-step-link {
+  --hh-hover-overlay: transparent;
+  --hh-pressed-overlay: transparent;
+  min-width: 0;
+  height: auto;
+  min-height: 22px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.setup-layout
+  .setup-progress
+  .setup-step-link:is(
+    :hover,
+    :active,
+    :focus-visible,
+    [data-hovered='true'],
+    [data-pressed='true']
+  ) {
+  color: var(--ink-selected);
+  font-weight: 600;
+  background: transparent;
+}
+
+.setup-layout .setup-progress .setup-step-link:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.setup-layout :is(.setup-stage-panel, .setup-step-body) > :is(.setup-form, .setup-followup-scroll),
+.setup-layout .setup-step-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.setup-layout .setup-step-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-layout :is(.setup-stage-panel, .setup-step-body) > .login-form {
+  flex: 1 1 auto;
+  align-content: safe center;
+  margin-block: 0;
+}
+
+.setup-layout :is(.setup-stage-panel, .setup-step-body) > .login-form:not(.setup-name-form) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.setup-layout :is(.setup-stage-panel, .setup-step-body) > .setup-name-form {
+  --setup-name-room: max(0px, calc(var(--setup-panel-height) - 460px));
+  align-content: start;
+  gap: 14px;
+}
+
+.setup-layout .setup-greeting-pet {
+  justify-self: center;
+  display: grid;
+  place-items: center;
+}
+
+.setup-layout .setup-greeting-pet .avatar {
+  --setup-greeting-size: clamp(64px, calc(100dvh - 480px - 2 * var(--setup-header-notice)), 144px);
+  inline-size: var(--setup-greeting-size);
+  block-size: var(--setup-greeting-size);
+}
+
+.setup-layout .setup-name-form > .auth-title {
+  margin: 0;
+  text-align: center;
+}
+
+.setup-layout .setup-name-field {
+  display: grid;
+  gap: 4px;
+  width: calc(100% - (40px - var(--setup-panel-padding)) * 2);
+  min-width: 0;
+  justify-self: center;
+  margin-block-start: min(10px, calc(var(--setup-name-room) / 8));
+}
+
+.setup-layout .setup-name-field > .auth-method-switch {
+  justify-self: center;
+  min-height: 28px;
+  height: auto;
+  padding: 4px 0;
+}
+
+.setup-layout .setup-name-form > .auth-submit.pill {
+  width: min(100%, max(112px, 44%));
+  justify-self: center;
+  margin-block-start: min(34px, calc(var(--setup-name-room) / 4));
+}
+
+.setup-layout .setup-name-form:has(.setup-name-field > .auth-method-switch) > .auth-submit.pill {
+  margin-block-start: min(6px, calc(var(--setup-name-room) / 4));
+}
+
+.setup-layout .setup-name-form > [role='alert'] + .auth-submit.pill {
+  margin-block-start: 0;
+}
+
+.setup-layout :is(.setup-stage-panel, .setup-step-body) > .setup-models-scroll {
+  height: auto;
+}
+
+.setup-layout .setup-nav-actions,
+.setup-layout .setup-followup-content > .setup-step-body > footer {
+  margin-top: auto;
+}
+
+.setup-layout .setup-nav-actions > button,
+.setup-layout .setup-followup-content > .setup-step-body > footer > button {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--hh-button-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.setup-layout .setup-nav-actions > .account-link,
+.setup-layout .setup-followup-content > .setup-step-body > footer > .account-link {
+  padding-inline: min(var(--hh-button-padding-x), 2vw);
+}
+
+.setup-layout .setup-stage-panel .primary,
+.setup-layout .setup-stage-panel .auth-submit,
+.setup-layout .channel-connect.button--primary {
+  background: var(--hh-primary-background);
+  color: var(--hh-primary-foreground);
+  border-color: var(--hh-primary-border);
+}
+
+.setup-layout .setup-stage-panel .primary:disabled,
+.setup-layout .setup-stage-panel .auth-submit:disabled {
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.setup-primary-label > svg {
+  display: none;
+}
+
+.setup-layout .setup-stage-panel button:has(> .setup-primary-label) {
+  position: relative;
+}
+
+.setup-layout .setup-primary-label {
+  --setup-primary-arrow-size: 14px;
+  --setup-primary-arrow-rotation: 90deg;
+  --setup-primary-label-shift-sign: -1;
+  position: relative;
+  display: inline-block;
+}
+
+.setup-layout .setup-primary-label:dir(rtl) {
+  --setup-primary-arrow-rotation: -90deg;
+  --setup-primary-label-shift-sign: 1;
+}
+
+.setup-layout .setup-primary-label > svg {
+  display: block;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(100% + var(--hh-button-gap));
+  inline-size: var(--setup-primary-arrow-size);
+  block-size: var(--setup-primary-arrow-size);
+  margin-block: auto;
+  color: currentColor;
+  opacity: 0;
+  transform: rotate(var(--setup-primary-arrow-rotation));
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .setup-layout
+    button:not(:disabled, [aria-disabled='true'], [data-disabled='true']):is(
+      :hover,
+      [data-hovered='true']
+    )
+    > .setup-primary-label {
+    transform: translateX(
+      calc(
+        (var(--setup-primary-arrow-size) + var(--hh-button-gap)) / 2 *
+          var(--setup-primary-label-shift-sign)
+      )
+    );
+
+    & > svg {
+      opacity: 1;
+    }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .setup-layout .setup-primary-label {
+    transition: transform 200ms ease;
+  }
+
+  .setup-layout .setup-primary-label > svg {
+    transition: opacity 160ms ease;
+  }
+
+  .setup-layout .setup-stage-panel .pill.primary:has(> .setup-primary-label) {
+    --hh-hover-overlay: transparent;
+    isolation: isolate;
+
+    &::before {
+      position: absolute;
+      z-index: -1;
+      inset: var(--hh-card-border-width);
+      border-radius: inherit;
+      background: linear-gradient(to right, var(--hh-primary-hover-overlay) 44%, transparent 56%)
+        right center / 250% 100% no-repeat;
+      transition: background-position 260ms var(--ease-smooth, ease-in-out);
+      pointer-events: none;
+      content: '';
+    }
+
+    &:not(
+        :disabled,
+        [aria-disabled='true'],
+        [data-disabled='true'],
+        :active,
+        [data-pressed='true']
+      ):is(:hover, [data-hovered='true'])::before {
+      background-position: left center;
+    }
+
+    &:is(
+        :disabled,
+        [aria-disabled='true'],
+        [data-disabled='true'],
+        :active,
+        [data-pressed='true']
+      )::before {
+      visibility: hidden;
+    }
+  }
+}
+
+.setup-layout
+  .button.button--secondary:not(:disabled, [aria-disabled='true']):is(
+    :hover,
+    [data-hovered='true']
+  ) {
+  background-image: linear-gradient(var(--hover-pressed), var(--hover-pressed));
+}
+
+.setup-layout .setup-stage-panel .setup-back-action,
+.setup-layout .setup-stage-panel footer > .account-link,
+.setup-layout .setup-nav-actions > .account-link {
+  color: var(--muted);
+  background: transparent;
+}
+
+.setup-layout .setup-stage-panel .setup-back-action:not(:disabled):focus-visible,
+.setup-layout .setup-stage-panel footer > .account-link:not(:disabled):focus-visible,
+.setup-layout .setup-nav-actions > .account-link:not(:disabled):focus-visible {
+  color: var(--ink-selected);
+  background: transparent;
+}
+
+.setup-layout .harness-pick-recheck {
+  color: var(--accent);
+}
+
+.setup-layout .harness-pick-recheck {
+  margin-inline-start: 8px;
+  padding: 0;
+  font: inherit;
+}
+
+html:is(.dark, [data-theme='dark']) .setup-layout {
+  --setup-panel-fill-start: 68%;
+  --setup-panel-fill-end: 78%;
+  --setup-panel-border: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --setup-panel-shadow: 0 40px 80px -10px rgb(0 0 0 / 30%);
+}
+
+@media (max-width: 800px) {
+  .onboarding.setup-layout {
+    --setup-page-inset: 32px;
+    --setup-column-gap: 24px;
+    --setup-story-track: minmax(160px, 0.65fr);
+    --setup-panel-track: minmax(0, 1.35fr);
+    --setup-panel-padding: 20px;
+  }
+
+  .setup-layout .welcome-title-mark {
+    font-size: clamp(28px, 4.6vw, 38px);
+  }
+
+  .setup-layout .welcome-story-content > p {
+    font-size: 12px;
+  }
+}
+
+/* 800px 紧凑布局到 960px 首装设计宽度之间，按两端原尺寸线性插值。 */
+@media (min-width: 800px) and (max-width: 960px) {
+  .onboarding.setup-layout {
+    --setup-width-offset: calc(100vw - 800px);
+    --setup-page-inset: calc(32px + var(--setup-width-offset) * (56 - 32) / 160);
+    --setup-column-gap: calc(24px + var(--setup-width-offset) * (64 - 24) / 160);
+    --setup-story-track: minmax(160px, 1fr);
+    /* 面板端点分别为 (800 - 64 - 24) × 1.35 / 2 和 (960 - 112 - 64) × 1.32 / 2.02。 */
+    --setup-panel-track: minmax(
+      0,
+      calc(480.6px + var(--setup-width-offset) * (512.32 - 480.6) / 160)
+    );
+    --setup-panel-padding: calc(20px + var(--setup-width-offset) * (24 - 20) / 160);
+  }
+
+  .setup-layout .welcome-title-mark {
+    font-size: calc(36.8px + var(--setup-width-offset) * (46.08 - 36.8) / 160);
+  }
+
+  .setup-layout .welcome-story-content > p {
+    font-size: calc(12px + var(--setup-width-offset) * (14 - 12) / 160);
+  }
+}
+
+@media (max-height: 700px) {
+  .setup-layout .welcome-copy {
+    gap: 24px;
+  }
+
+  .setup-layout .welcome-story-content > p {
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 600px) {
+  .onboarding.setup-layout {
+    --setup-page-inset: 20px;
+    --setup-panel-viewport-inset: calc(var(--setup-safe-block) + 32px);
+    position: relative;
+    inset: auto;
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+    padding: var(--setup-safe-block) var(--setup-page-inset) 32px;
+    overflow: auto;
+  }
+
+  .setup-layout .welcome-story {
+    --setup-pet-offset: 0px;
+    display: block;
+    padding: 0;
+  }
+
+  .setup-layout .welcome-story-content > :not(.welcome-wordmark) {
+    display: none;
+  }
+
+  .onboarding.setup-layout .onboarding-panel.setup-stage-panel {
+    max-height: none;
+  }
+}

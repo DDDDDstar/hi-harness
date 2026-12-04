@@ -702,6 +702,7 @@ export async function assembleRuntime(
     },
     context: {
       supportsIncrementalHistory: compiler.supportsIncrementalHistory === true,
+      prepareRecentMainMessages: compiler.prepareRecentMainMessages === true,
       compile: withEnabledSkillSnapshot(async (request, input) => {
         const profileId = input.conversation.runtimeProfileId ?? profiles[0]?.profileId;
         const profile = profiles.find((p) => p.profileId === profileId);

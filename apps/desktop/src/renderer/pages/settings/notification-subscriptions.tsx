@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui/components.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
+import '../connections/notification-details.css';
 import {
   notificationSubscriptions,
   setNotificationSubscription,
@@ -73,17 +74,17 @@ export function NotificationApplicationList({ onSaved }: { onSaved(count: number
       </div>
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       {!subscriptions && !error && (
-        <p role="status">
+        <p className="notification-detail-state" role="status">
           <LoadingLabel>{t('settings.notificationSubscriptions.loadingApps')}</LoadingLabel>
         </p>
       )}
       {subscriptions && (
-        <div className="notification-app-list" aria-busy={busy}>
+        <div
+          className={subscriptions.applications.length > 0 ? 'notification-app-list' : undefined}
+          aria-busy={busy}
+        >
           {subscriptions.applications.map((app) => (
             <div className="notification-app-row" key={app.appId}>
-              <span className="notification-app-icon">
-                {app.icon ? <img src={app.icon} alt="" /> : <Icon name="computer" />}
-              </span>
               <span className="notification-app-name" data-ui-tooltip={app.name}>
                 {app.name}
               </span>
@@ -114,7 +115,7 @@ export function NotificationApplicationList({ onSaved }: { onSaved(count: number
             </div>
           ))}
           {subscriptions.applications.length === 0 && (
-            <p className="notification-app-empty">
+            <p className="notification-app-empty notification-detail-state" role="status">
               {t('settings.notificationSubscriptions.empty')}
             </p>
           )}

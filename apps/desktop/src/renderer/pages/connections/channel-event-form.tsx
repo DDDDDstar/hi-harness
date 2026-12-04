@@ -191,7 +191,7 @@ function Field({
         max={s.maximum}
         minLength={s.minLength}
         maxLength={s.maxLength}
-        placeholder={s.default != null ? String(s.default) : ''}
+        {...(s.default != null ? { placeholder: String(s.default) } : {})}
         value={typeof value === 'string' || typeof value === 'number' ? value : ''}
         onChange={(e) =>
           change(

@@ -5,7 +5,7 @@
 .cr-drawer .channel-detail-identity .channel-logo {
   width: 44px;
   height: 44px;
-  flex-basis: 44px;
+  flex: none;
 }
 .cr-drawer .channel-detail-identity h2 {
   font-size: 21px;
@@ -13,6 +13,10 @@
 }
 .cr-groups .cr-section {
   padding-block: 14px;
+}
+.cr-groups .cr-account-group {
+  padding-block: 0;
+  gap: 0;
 }
 .cr-account-group:empty {
   display: none;
@@ -32,8 +36,7 @@
   flex: 1 1 14rem;
   min-width: 0;
 }
-.cr-row-actions,
-.cr-path > button {
+.cr-row-actions {
   margin-inline-start: auto;
 }
 .cr-groups .cr-release .cr-row {
@@ -48,11 +51,17 @@
   flex: none;
   white-space: nowrap;
 }
-.cr-release .cr-row > select {
+.cr-cli-picker {
   min-width: 0;
-  width: 100%;
+  padding-block: 8px 12px;
+}
+.cr-cli-picker [data-slot='select-value'] {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-cli-options [role='option'] {
+  overflow-wrap: anywhere;
 }
 .cr-account-group > .cr-windows-login {
   display: block;
@@ -69,52 +78,9 @@
   font-size: 12px;
   line-height: 1.5;
 }
-.cr-groups [role='alert'] {
-  color: #a13329;
-}
-.cr-groups .cr-row-actions .icon-button {
-  width: 32px;
-  height: 32px;
-  color: var(--muted);
-}
-.cr-row-actions .icon-button:is(:hover, :focus-visible):enabled {
-  background: var(--list-row-hover);
-}
 .cr-prompt strong {
   font-size: 13px;
   font-weight: 550;
-}
-.cr-button,
-.cr-link {
-  border: 0;
-  font: inherit;
-  font-size: 12px;
-  cursor: var(--cursor-interactive);
-}
-.cr-button {
-  border-radius: 8px;
-  padding: 6px 12px;
-  background: var(--default);
-  color: var(--ink);
-}
-.cr-button.emph {
-  background: #25262b;
-  color: white;
-}
-.cr-link {
-  background: none;
-  color: var(--muted);
-  padding: 4px 0;
-}
-.cr-button:disabled,
-.cr-link:disabled {
-  color: var(--muted);
-  opacity: var(--hh-disabled-opacity);
-  cursor: var(--cursor-disabled);
-}
-.cr-button:enabled:hover,
-.cr-link:enabled:hover {
-  filter: brightness(0.88);
 }
 .cr-prompt {
   background: var(--app);
@@ -136,70 +102,53 @@
 .cr-groups .cr-actions {
   justify-content: flex-end;
 }
-.cr-groups .cr-prompt > .cr-link {
-  display: block;
-  margin-inline-start: auto;
+/* Let HeroUI variants supply the button styles that the desktop reset clears. */
+:is(.cr-groups, .cr-actions) .button:not(.cr-catalog) {
+  background-color: revert-layer;
+  border: revert-layer;
+  border-radius: revert-layer;
+  color: revert-layer;
+  font: revert-layer;
 }
-.cr-groups .cr-prompt :is(.cr-button, .cr-link) {
-  min-height: 32px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  color: var(--blue);
-  background: transparent;
-}
-.cr-groups .cr-prompt :is(.cr-button, .cr-link):enabled:is(:hover, :focus-visible) {
-  background: var(--list-row-hover);
-  filter: none;
-}
-.cr-groups .cr-account-group > button.cr-catalog,
-.cr-groups .cr-advanced > summary {
+.cr-groups .cr-navigation {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: calc(100% + 28px);
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
-  margin-inline: -14px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
+  justify-content: space-between;
+  padding-inline: 8px;
+  color: var(--foreground);
   font-size: 13px;
+  font-weight: 500;
   text-align: start;
-  cursor: var(--cursor-interactive);
-  list-style: none;
 }
-.cr-groups .cr-account-group > .cr-section + button.cr-catalog {
-  position: relative;
-  border-radius: 0 0 12px 12px;
+.cr-groups .cr-navigation:is(:focus, :focus-visible, [data-focus-visible]) {
+  outline: none;
+  box-shadow: none;
 }
-.cr-section + .cr-catalog::before {
-  position: absolute;
-  inset: 0 14px auto;
-  border-top: var(--hh-divider-width) solid var(--settings-divider);
-  content: '';
+.cr-groups .cr-navigation[data-focus-visible] > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.cr-groups .cr-advanced[open] > summary {
-  border-radius: 12px 12px 0 0;
+.cr-groups .cr-navigation:is([data-hovered], [data-focus-visible]) {
+  background-color: var(--list-row-hover);
 }
-.cr-groups .cr-advanced > summary::-webkit-details-marker {
-  display: none;
+.cr-groups .cr-catalog,
+.cr-advanced > [data-slot='disclosure-heading'] {
+  margin-block: 4px;
 }
-.cr-groups .cr-account-group > button.cr-catalog:is(:hover, :focus-visible),
-.cr-groups .cr-advanced > summary:is(:hover, :focus-visible) {
-  background: var(--list-row-hover);
+.cr-account-group:has(.cr-catalog) .cr-section {
+  border-bottom: var(--hh-divider-width) solid var(--settings-divider);
 }
-.cr-catalog svg,
-.cr-advanced summary svg {
+.cr-navigation [data-slot='disclosure-indicator'],
+.cr-catalog svg {
   width: 15px;
   height: 15px;
   color: var(--muted);
-  transform: rotate(-90deg);
 }
-.cr-advanced[open] > summary svg {
-  transform: none;
+.cr-catalog svg {
+  transform: rotate(-90deg);
 }
 .cr-path {
   padding-block: 12px;

@@ -1,56 +1,63 @@
-import { LanguageSettings } from '../settings/language-settings.js';
-import { Fragment, createContext, useContext, type ReactNode } from 'react';
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react';
+import { Button } from '@heroui/react/button';
+import { Icon } from '../../ui/components.js';
 import { PetAvatar as Avatar } from '../pets/pet-avatar.js';
 import { t } from '../../i18n/locale.js';
+import { LanguageSettings } from '../settings/language-settings.js';
+import './setup-motion.css';
 
 const SetupShellContext = createContext(false);
+
 export function SetupPage({
   children,
   agentName,
+  step = 1,
+  busy = false,
   className = 'onboarding',
 }: {
   children: ReactNode;
   agentName: string;
+  step?: 1 | 2 | 3 | 4;
+  busy?: boolean;
   className?: string;
 }) {
-  const nested = useContext(SetupShellContext);
-  if (nested) return <>{children}</>;
+  if (useContext(SetupShellContext)) return <>{children}</>;
   return (
     <SetupShellContext value={true}>
-      <main className={`${className} setup-fixed-shell`}>
-        <WelcomeStory agentName={agentName} />
-        <LanguageSettings login />
+      <main className={`${className} setup-layout setup-fixed-shell`}>
+        <WelcomeStory agentName={agentName} step={step} intro={step === 1} />
+        <LanguageSettings login disabled={busy} />
         {children}
       </main>
     </SetupShellContext>
   );
 }
 
+export function SetupPrimaryLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="setup-primary-label">
+      {children}
+      <Icon name="arrow" />
+    </span>
+  );
+}
+
 export function BrandMark() {
   return (
-    <svg className="setup-brand-mark" role="img" aria-label="hi harness" viewBox="88 58 924 163">
-      <defs>
-        <filter
-          id="hh-blue-wordmark"
-          x="0"
-          y="0"
-          width="100%"
-          height="100%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feColorMatrix
-            type="matrix"
-            values="0 0 0 0 .16  0 0 0 0 .45  0 0 0 0 .94  -1.4 0 0 0 1.32"
-          />
-        </filter>
-      </defs>
-      <image
-        href="./hi-harness-wordmark.png"
-        width="1100"
-        height="280"
-        filter="url(#hh-blue-wordmark)"
-      />
-    </svg>
+    <img
+      className="setup-brand-mark"
+      src="./onboarding/hi-symbol.png"
+      width={24}
+      height={21.8526325}
+      alt="hi harness"
+    />
   );
 }
 export function SetupProgress({
@@ -63,6 +70,28 @@ export function SetupProgress({
   languageInShell?: boolean;
 }) {
   const fixedShell = useContext(SetupShellContext);
+  const progress = useRef<HTMLElement>(null);
+  const currentStep = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const viewport = progress.current;
+    const current = currentStep.current;
+    if (!viewport || !current) return;
+
+    const revealCurrentStep = () => {
+      if (viewport.scrollWidth <= viewport.clientWidth) return;
+      const visible = viewport.getBoundingClientRect();
+      const label = current.getBoundingClientRect();
+      if (label.left < visible.left) viewport.scrollLeft += label.left - visible.left;
+      else if (label.right > visible.right) viewport.scrollLeft += label.right - visible.right;
+    };
+
+    revealCurrentStep();
+    const resize = new ResizeObserver(revealCurrentStep);
+    resize.observe(viewport);
+    resize.observe(current);
+    return () => resize.disconnect();
+  }, [step]);
+
   const labels = [
     t('settings.onboarding.01GetToKnowEach'),
     t('settings.onboarding.02ChooseARuntime'),
@@ -72,51 +101,84 @@ export function SetupProgress({
   return (
     <>
       {!fixedShell && !languageInShell && <LanguageSettings login />}
-      <nav className="onboarding-steps setup-progress" aria-label={t('setup.progress')}>
-        {labels.map((label, i) => (
-          <Fragment key={i}>
-            {i > 0 && <i />}
-            {back && i + 1 < step ? (
-              <button onClick={() => back(i + 1)}>{label}</button>
-            ) : (
-              <span
-                aria-current={i + 1 === step ? 'step' : undefined}
-                className={i + 1 === step ? 'current' : ''}
-              >
-                {label}
-              </span>
-            )}
-          </Fragment>
-        ))}
+      <nav
+        ref={progress}
+        className="onboarding-steps setup-progress"
+        aria-label={t('setup.progress')}
+      >
+        <div className="setup-progress-track">
+          {labels.map((label, i) => (
+            <Fragment key={i}>
+              {i > 0 && <i aria-hidden="true" />}
+              {back && i + 1 < step ? (
+                <Button className="setup-step-link" variant="ghost" onPress={() => back(i + 1)}>
+                  {label}
+                </Button>
+              ) : (
+                <span
+                  ref={i + 1 === step ? currentStep : undefined}
+                  aria-current={i + 1 === step ? 'step' : undefined}
+                  className={i + 1 === step ? 'current' : ''}
+                >
+                  {label}
+                </span>
+              )}
+            </Fragment>
+          ))}
+        </div>
       </nav>
     </>
   );
 }
-export function WelcomeStory({ agentName }: { agentName: string }) {
+const welcomeActions = { 2: 'waiting', 3: 'working', 4: 'dragRight' } as const;
+
+export function WelcomeStory({
+  agentName,
+  step = 1,
+  intro = false,
+}: {
+  agentName: string;
+  step?: 1 | 2 | 3 | 4;
+  intro?: boolean;
+}) {
   return (
-    <aside className="welcome-story">
-      <div className="welcome-wordmark">
-        <BrandMark />
-        <span>{t('settings.onboarding.yourPersonalAssistant')}</span>
-      </div>
-      <div className="welcome-companion">
-        <div className="welcome-orbit">
-          <Avatar continuityKey="hh-onboarding-pet-playback" />
+    <aside className="welcome-story" aria-label={agentName}>
+      <div className="welcome-story-content">
+        <div className="welcome-wordmark">
+          <BrandMark />
         </div>
-        <span className="welcome-name">{agentName}</span>
-      </div>
-      <h1>
-        {t('settings.onboarding.niceToMeetYou')}
-        <br />
-        {t('settings.onboarding.letSGetStarted')}
-      </h1>
-      <p>
-        {t('settings.onboarding.talkThroughWhatSHappening')}
-        <br />
-        {t('settings.onboarding.workWithYourAgentTo')}
-      </p>
-      <div className="welcome-footnote">
-        <span /> hi harness
+        {step !== 1 && (
+          <div className="welcome-companion">
+            <div className="welcome-orbit">
+              <Avatar action={welcomeActions[step]} eventKey={`setup-step-${step}`} />
+            </div>
+          </div>
+        )}
+        <div className="welcome-copy">
+          <span className="welcome-title-mark" lang="en">
+            hi harness
+          </span>
+          <h1>
+            {intro ? (
+              <>
+                {t('settings.installedSetup.anExtraCompanion')}
+                <br />
+                {t('settings.installedSetup.oneLessThingToWorry')}
+              </>
+            ) : (
+              <>
+                {t('settings.onboarding.niceToMeetYou')}
+                <br />
+                {t('settings.onboarding.letSGetStarted')}
+              </>
+            )}
+          </h1>
+        </div>
+        <p>
+          {t('settings.onboarding.talkThroughWhatSHappening')}
+          <br />
+          {t('settings.onboarding.workWithYourAgentTo')}
+        </p>
       </div>
     </aside>
   );

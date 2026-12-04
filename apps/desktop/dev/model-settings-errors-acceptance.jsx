@@ -5,6 +5,7 @@ import { ChatView } from '../src/renderer/pages/chat/chat';
 import { client } from '../src/renderer/host/chat-client';
 import { SettingsDetailContext } from '../src/renderer/ui/components';
 import { initializeLanguage, t } from '../src/renderer/i18n/locale';
+import { SettingsFormDialog } from '../src/renderer/pages/settings/settings-form-dialog';
 import { SettingsDialog } from '../src/renderer/pages/settings/settings';
 
 const chat = {
@@ -175,6 +176,33 @@ async function verifyMissingRuntime(language) {
   }
 }
 
+async function verifyModelDialogReturnFocus() {
+  const settings = document.createElement('dialog');
+  const back = document.createElement('button');
+  const catalog = document.createElement('button');
+  settings.append(back, catalog);
+  document.body.append(settings);
+  settings.showModal();
+  // On macOS a pointer can open the catalog while Back still owns keyboard focus.
+  back.focus();
+  const root = createRoot(document.querySelector('#root'));
+  try {
+    await act(async () =>
+      root.render(
+        <SettingsFormDialog title="Models" returnFocusTo={catalog} onClose={noop}>
+          Models
+        </SettingsFormDialog>,
+      ),
+    );
+    await act(async () => root.render(null));
+    if (document.activeElement !== catalog) throw new Error('Focus did not return to the catalog');
+  } finally {
+    await act(async () => root.unmount());
+    settings.close();
+    settings.remove();
+  }
+}
+
 async function verifyToastLifetime() {
   const root = createRoot(document.querySelector('#root'));
   const toast = (variant) =>
@@ -200,6 +228,7 @@ async function verifyToastLifetime() {
 }
 
 window.IS_REACT_ACT_ENVIRONMENT = true;
+await verifyModelDialogReturnFocus();
 await verifyToastLifetime();
 for (const language of ['zh-CN', 'en']) {
   for (const replyAt of ['chat', 'settings', 'after-close']) await verify(language, replyAt);

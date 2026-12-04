@@ -51,6 +51,9 @@ dialog.settings-form-dialog {
   font-size: 13px;
   line-height: 1.55;
 }
+.settings-form-description {
+  color: var(--muted);
+}
 .settings-form-body .settings-form-field {
   display: grid;
   gap: 6px;
@@ -105,6 +108,7 @@ dialog.settings-form-dialog {
   ):focus {
   border-color: var(--muted);
   outline: none;
+  box-shadow: var(--hh-control-focus-ring);
 }
 .settings-form-body
   :is(

@@ -62,6 +62,9 @@ import { ConversationRows, type Control, type Work } from './conversation-rows.j
 import type { StorageTransaction } from '@hh/storage';
 
 const backgroundWorkLog = createLogger('background-work');
+const recentMainWindowMs = 30 * 60_000;
+const recentMainMessageLimit = 24;
+
 function logBackgroundBlock(
   taskId: string,
   pause: BackgroundPause,
@@ -1024,6 +1027,43 @@ export function createConversationService(deps: ConversationDependencies): Conve
                   (!m.steering || m.steering.receipt.status === 'accepted') &&
                   (!m.originRunId || !isolatedRuns.has(m.originRunId)) &&
                   !unprocessedTriggers.has(m.messageId);
+                let recentMainMessages: MessageView[] | undefined;
+                if (
+                  deps.context?.prepareRecentMainMessages &&
+                  !work.background &&
+                  (conversation.purpose ?? 'main') === 'main' &&
+                  (!work.trigger || work.trigger.kind === 'human') &&
+                  trigger.role === 'user' &&
+                  !trigger.origin &&
+                  !trigger.eventReference &&
+                  !trigger.cardResponse &&
+                  !trigger.userInputReply &&
+                  !trigger.steering &&
+                  trigger.seq > 1
+                ) {
+                  const triggerTime = Date.parse(trigger.createdAt);
+                  if (Number.isFinite(triggerTime)) {
+                    const rows = await state.messages({
+                      conversationId,
+                      from: new Date(triggerTime - recentMainWindowMs).toISOString(),
+                      to: trigger.createdAt,
+                      throughSeq: trigger.seq - 1,
+                      latest: true,
+                      limit: recentMainMessageLimit,
+                    });
+                    recentMainMessages = (await visibleMessages(rows)).filter(
+                      (message) =>
+                        eligible(message) &&
+                        (message.role === 'user' || message.role === 'assistant') &&
+                        !message.origin &&
+                        !message.eventReference &&
+                        !message.cardResponse &&
+                        !message.userInputRequest &&
+                        !message.userInputReply &&
+                        message.text.trim(),
+                    );
+                  }
+                }
                 let messages: MessageView[];
                 let truncated = false;
                 if (work.background) messages = [compiledTrigger];
@@ -1096,6 +1136,7 @@ export function createConversationService(deps: ConversationDependencies): Conve
                   trigger: compiledTrigger,
                   ...(truncated ? { truncatedHistory: true as const } : {}),
                   messages,
+                  ...(recentMainMessages?.length ? { recentMainMessages } : {}),
                   ...(continuationOnly ? { continuationOnly: true as const } : {}),
                   ...(work.trigger ? { runTrigger: work.trigger } : {}),
                   ...(work.background ? { background: work.background } : {}),

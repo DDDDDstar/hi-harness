@@ -1,3 +1,6 @@
+import { Button } from '@heroui/react/button';
+import { SettingsChoice } from '../settings/settings-choice.js';
+import { SettingsFormRow } from '../settings/settings-form-row.js';
 import { Input } from '@heroui/react/input';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { SetupModelCheck } from '../onboarding/setup-model-card.js';
@@ -58,38 +61,38 @@ export function RuntimeConversationModels({
   const customTitle = t('settings.modelSettings.customModels');
   return (
     <SettingsFieldGroup
-      title={title}
-      cardClassName="runtime-conversation-models setup-main-picker"
-      headingInside
-      actions={
-        <div className="setup-card-actions">
-          {(kind === 'codex' || kind === 'pi') && (
-            <button
-              type="button"
-              className="pill"
-              aria-haspopup="dialog"
-              onClick={() => setEditing(true)}
-            >
-              {customTitle}
-            </button>
-          )}
-          <SetupModelCheck ready={Boolean(selected && !selected.disabled && !error)} />
-        </div>
-      }
+      title={t('settings.models.conversationGroup')}
+      cardClassName="settings-form-group settings-rows-card runtime-conversation-models"
     >
-      <UiSelect
-        label={label}
-        appearance="compact"
-        value={value}
-        options={options}
-        placeholder={placeholder}
-        disabled={disabled || busy || !options.some((o) => !o.disabled)}
-        onChange={async (key) => {
-          if (await onSave(key)) showToast(t('settings.modelSettings.modelSaved'));
-        }}
+      <SettingsFormRow
+        label={title}
+        description={nextRunNote || t('settings.models.conversationHelp')}
+        action={
+          <SettingsChoice
+            label={label}
+            value={value}
+            options={options}
+            placeholder={placeholder}
+            disabled={disabled || busy || !options.some((option) => !option.disabled)}
+            leading={<SetupModelCheck ready={Boolean(selected && !selected.disabled && !error)} />}
+            onChange={async (key) => {
+              if (await onSave(key)) showToast(t('settings.modelSettings.modelSaved'));
+            }}
+          />
+        }
       />
+      {(kind === 'codex' || kind === 'pi') && (
+        <Button
+          variant="ghost"
+          className="settings-navigation-row"
+          aria-haspopup="dialog"
+          onPress={() => setEditing(true)}
+        >
+          <span className="settings-form-label">{customTitle}</span>
+          <span className="settings-navigation-action">{t('settings.models.manage')}</span>
+        </Button>
+      )}
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
-      {nextRunNote && <p className="run-muted">{nextRunNote}</p>}
       <OverlayPresence>
         {editing && (
           <SettingsFormDialog title={customTitle} onClose={() => setEditing(false)}>
@@ -109,15 +112,18 @@ export function ModelSettingsPanel({
   protocols,
   onChanged,
   actionsOnly = false,
+  dialog,
 }: {
   protocols: readonly RuntimeModelProtocol[];
   onChanged(): void;
   actionsOnly?: boolean;
+  dialog?: { onClose(): void };
 }) {
   const [items, setItems] = useState<RuntimeModelConfiguration[]>([]);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<RuntimeModelConfiguration | null>();
   const [pendingDelete, setPendingDelete] = useState<RuntimeModelConfiguration>();
+  const [managing, setManaging] = useState(false);
   const menuFor = useRowPopover();
   const addButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false),
@@ -154,9 +160,23 @@ export function ModelSettingsPanel({
   const title = t(
     actionsOnly ? 'settings.runtimeModels.configured' : 'settings.modelSettings.customModels',
   );
+  const configuredItems = items.filter((item) => protocols.includes(item.protocol));
+  const showModels = !actionsOnly && (!dialog || managing);
   const actions = (
-    <div className="model-settings-actions">
+    <>
+      {dialog && (configuredItems.length > 0 || managing) && (
+        <button
+          type="button"
+          className="pill"
+          aria-expanded={managing}
+          disabled={busy}
+          onClick={() => setManaging(!managing)}
+        >
+          {t(managing ? 'settings.App.back' : 'settings.modelSettings.manageModels')}
+        </button>
+      )}
       <button
+        type="button"
         className="pill"
         disabled={busy}
         onClick={() => {
@@ -167,6 +187,7 @@ export function ModelSettingsPanel({
         {t('settings.modelSettings.importGpt')}
       </button>
       <button
+        type="button"
         ref={addButton}
         className={actionsOnly ? 'pill' : 'pill primary'}
         disabled={busy}
@@ -177,7 +198,7 @@ export function ModelSettingsPanel({
       >
         {t('settings.modelSettings.addModel')}
       </button>
-    </div>
+    </>
   );
   const content = (
     <>
@@ -209,76 +230,74 @@ export function ModelSettingsPanel({
           }}
         />
       )}
-      {!actionsOnly && !error && !items.some((item) => protocols.includes(item.protocol)) && (
+      {showModels && !error && configuredItems.length === 0 && (
         <p className="settings-empty">{t('settings.modelSettings.noCustomModelsYet')}</p>
       )}
-      {!actionsOnly && (
+      {showModels && (
         <div className="model-settings-list">
-          {items
-            .filter((item) => protocols.includes(item.protocol))
-            .map((item) => {
-              const menuLabel = t('settings.modelSettings.moreActions', { name: item.name });
-              return (
-                <article key={item.id} className="model-settings-row">
-                  <button
-                    type="button"
-                    className="model-row-edit"
-                    aria-haspopup="dialog"
-                    aria-label={t('settings.modelSettings.editNamedModel', { name: item.name })}
-                    aria-describedby={`model-summary-${item.id}`}
-                    disabled={busy}
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      setError('');
-                      setEditing(item);
-                    }}
-                  >
-                    <strong>{item.name}</strong>
-                    <span id={`model-summary-${item.id}`}>
-                      <span>
-                        {item.model} /{' '}
-                        {item.protocol === 'responses' ? 'Responses' : 'Chat Completions'}
-                      </span>
-                      <small>
-                        {item.baseUrl}
-                        {item.hasApiKey ? t('settings.modelSettings.savedApiKey') : ''}
-                      </small>
+          {configuredItems.map((item) => {
+            const menuLabel = t('settings.modelSettings.moreActions', { name: item.name });
+            return (
+              <article key={item.id} className="model-settings-row">
+                <button
+                  type="button"
+                  className="model-row-edit"
+                  aria-haspopup="dialog"
+                  aria-label={t('settings.modelSettings.editNamedModel', { name: item.name })}
+                  aria-describedby={`model-summary-${item.id}`}
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setError('');
+                    setEditing(item);
+                  }}
+                >
+                  <strong>{item.name}</strong>
+                  <span id={`model-summary-${item.id}`}>
+                    <span>
+                      {item.model} /{' '}
+                      {item.protocol === 'responses' ? 'Responses' : 'Chat Completions'}
                     </span>
-                  </button>
-                  <HoverPopover
-                    {...menuFor(item.id)}
-                    kind="menu"
-                    label={menuLabel}
-                    className="model-actions-popover"
-                    trigger={
-                      <button
-                        type="button"
-                        className="icon-button model-row-more"
-                        aria-label={menuLabel}
-                        disabled={busy}
-                      >
-                        <Icon name="more" />
-                      </button>
-                    }
-                  >
-                    {(close) => (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          close();
-                          setError('');
-                          setPendingDelete(item);
-                        }}
-                      >
-                        <Icon name="trash" />
-                        {t('settings.modelSettings.delete')}
-                      </button>
-                    )}
-                  </HoverPopover>
-                </article>
-              );
-            })}
+                    <small>
+                      {item.baseUrl}
+                      {item.hasApiKey ? t('settings.modelSettings.savedApiKey') : ''}
+                    </small>
+                  </span>
+                </button>
+                <HoverPopover
+                  {...menuFor(item.id)}
+                  kind="menu"
+                  label={menuLabel}
+                  className="model-actions-popover"
+                  trigger={
+                    <button
+                      type="button"
+                      className="icon-button model-row-more"
+                      aria-label={menuLabel}
+                      disabled={busy}
+                    >
+                      <Icon name="more" />
+                    </button>
+                  }
+                >
+                  {(close) => (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        close();
+                        setError('');
+                        setPendingDelete(item);
+                      }}
+                    >
+                      <Icon name="trash" />
+                      {t('settings.modelSettings.delete')}
+                    </button>
+                  )}
+                </HoverPopover>
+              </article>
+            );
+          })}
         </div>
       )}
       {pendingDelete && (
@@ -295,11 +314,25 @@ export function ModelSettingsPanel({
       )}
     </>
   );
+  if (dialog) {
+    return (
+      <SettingsFormDialog
+        className="setup-custom-model-dialog"
+        title={managing ? t('settings.runtimeModels.configured') : title}
+        description={managing ? undefined : t('settings.modelSettings.setupDescription')}
+        footerActions={actions}
+        onClose={dialog.onClose}
+      >
+        {content}
+      </SettingsFormDialog>
+    );
+  }
+  const actionGroup = <div className="model-settings-actions">{actions}</div>;
   return actionsOnly ? (
     <section className="model-settings embedded" aria-label={title}>
       <header className="model-settings-header">
         <h3>{title}</h3>
-        {actions}
+        {actionGroup}
       </header>
       {content}
     </section>
@@ -308,7 +341,7 @@ export function ModelSettingsPanel({
       title={title}
       cardClassName="model-settings"
       headingInside
-      actions={actions}
+      actions={actionGroup}
     >
       {content}
     </SettingsFieldGroup>

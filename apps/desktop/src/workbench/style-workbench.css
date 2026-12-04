@@ -600,8 +600,8 @@
   text-decoration: underline;
 }
 .wb-icon-source a:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: var(--ring-offset-width);
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
 }
 .wb-icon-toolbar > input {
   width: min(270px, 65%);
@@ -618,8 +618,7 @@
 .wb-icon-toolbar > input:focus {
   border-color: var(--field-border-focus);
   background: var(--field-focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  box-shadow: var(--hh-control-focus-ring);
 }
 .wb-icon-sizes {
   display: flex;
@@ -974,8 +973,7 @@
 .wb-value:focus {
   border-color: var(--field-border-focus);
   background: var(--field-focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  box-shadow: var(--hh-control-focus-ring);
 }
 .wb-inspector > footer {
   border-top: var(--hh-divider-width) solid var(--separator);
@@ -1001,8 +999,8 @@
 .wb-navigation > button:focus-visible,
 .wb-inspector-tabs button:focus-visible,
 .wb-icon-grid > button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: var(--ring-offset-width);
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
 }
 .wb-header-actions > .wb-reset:disabled {
   color: var(--default-foreground);
@@ -1011,8 +1009,7 @@
 .wb-metric-control > select:focus-visible {
   border-color: var(--field-border-focus);
   background: var(--field-focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  box-shadow: var(--hh-control-focus-ring);
 }
 .wb-metric-control > select:disabled,
 .wb-value:disabled,

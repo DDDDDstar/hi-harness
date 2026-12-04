@@ -1,8 +1,11 @@
+import { Button } from '@heroui/react/button';
+import { SettingsChoice } from '../settings-choice.js';
+import { SettingsFormRow } from '../settings-form-row.js';
 import { Input } from '@heroui/react/input';
 import { OverlayPresence } from '../../../ui/overlay-presence.js';
 import { windowsHost } from '../../../host/desktop-bridge.js';
 import { hasChatGptLogin } from '../../../host/account-client.js';
-import { SetupModelCheck } from '../../onboarding/setup-model-card.js';
+import { SetupModelStatus } from '../../onboarding/setup-model-card.js';
 import { OllamaDecisionFields } from './ollama-decision-fields.js';
 import { hasSetup } from '../../../app/desktop-presentation.js';
 import { desktopLanguage, t } from '../../../i18n/locale.js';
@@ -127,63 +130,94 @@ export function DecisionSettingsPanel({
     }
   }
   const configure = saved && (mode === 'dedicated' || !prefs) && (
-    <button
-      type="button"
-      className={onboarding ? 'account-link' : 'pill primary'}
+    <Button
+      variant="ghost"
+      size="sm"
       aria-haspopup="dialog"
-      disabled={loading}
-      onClick={() => setEditing(true)}
+      isDisabled={loading}
+      onPress={() => setEditing(true)}
     >
       {t('settings.decisionSettings.configure')}
-    </button>
+    </Button>
   );
+  const modeOptions = (['main', 'dedicated', 'collect'] as const).map((value) => ({
+    value,
+    label: t(`events.mode.${value}`),
+  }));
+  const hint =
+    mode === 'main'
+      ? saved?.mainUnavailable
+        ? t(
+            saved.mainUnavailable === 'model_unselected'
+              ? 'events.modelRequired'
+              : 'events.unavailable',
+          )
+        : onboarding
+          ? t('events.mainOnboardingHint')
+          : prefs && t('events.mainHint', { minutes: prefs.intervalMinutes })
+      : mode === 'collect'
+        ? t('events.collectHint')
+        : saved &&
+          [providerLabel(saved.provider, selected), saved.model].filter(Boolean).join(' · ');
+  const modeChange = (value: string) => void change(value as EventProcessingSettings['mode']);
   const content = (
     <>
-      {prefs && mode && (
-        <>
-          <UiSelect
-            label={title}
-            appearance="compact"
-            value={mode}
-            disabled={loading}
-            options={(['main', 'dedicated', 'collect'] as const).map((value) => ({
-              value,
-              label: t(`events.mode.${value}`),
-            }))}
-            onChange={(value) => void change(value as EventProcessingSettings['mode'])}
-          />
-          {mode === 'main' && !onboarding && (
+      {prefs &&
+        mode &&
+        (onboarding ? (
+          <>
             <UiSelect
-              label={t('events.interval')}
-              value={String(prefs.intervalMinutes)}
+              label={title}
+              appearance="compact"
+              value={mode}
               disabled={loading}
-              options={[5, 15, 30, 60].map((minutes) => ({
-                value: String(minutes),
-                label: t('events.minutes', { minutes }),
-              }))}
-              onChange={(value) =>
-                void change(mode, Number(value) as EventProcessingSettings['intervalMinutes'])
+              options={modeOptions}
+              onChange={modeChange}
+            />
+            <p className="setup-model-description">{hint}</p>
+          </>
+        ) : (
+          <>
+            <SettingsFormRow
+              label={t('settings.models.eventMode')}
+              description={mode !== 'main' || saved?.mainUnavailable ? hint : undefined}
+              action={
+                <div className="settings-inline-actions">
+                  {configure}
+                  <SettingsChoice
+                    label={t('settings.models.eventMode')}
+                    value={mode}
+                    options={modeOptions}
+                    disabled={loading}
+                    onChange={modeChange}
+                  />
+                </div>
               }
             />
-          )}
-          <p className="setup-model-description">
-            {mode === 'main'
-              ? saved?.mainUnavailable
-                ? t(
-                    saved.mainUnavailable === 'model_unselected'
-                      ? 'events.modelRequired'
-                      : 'events.unavailable',
-                  )
-                : onboarding
-                  ? t('events.mainOnboardingHint')
-                  : t('events.mainHint', { minutes: prefs.intervalMinutes })
-              : mode === 'collect'
-                ? t('events.collectHint')
-                : [saved && providerLabel(saved.provider, selected), saved?.model]
-                    .filter(Boolean)
-                    .join(' · ')}
-          </p>
-        </>
+            {mode === 'main' && (
+              <SettingsFormRow
+                label={t('events.interval')}
+                description={saved?.mainUnavailable ? undefined : hint}
+                action={
+                  <SettingsChoice
+                    label={t('events.interval')}
+                    value={String(prefs.intervalMinutes)}
+                    disabled={loading}
+                    options={[5, 15, 30, 60].map((minutes) => ({
+                      value: String(minutes),
+                      label: t('events.minutes', { minutes }),
+                    }))}
+                    onChange={(value) =>
+                      void change(mode, Number(value) as EventProcessingSettings['intervalMinutes'])
+                    }
+                  />
+                }
+              />
+            )}
+          </>
+        ))}
+      {!onboarding && saved && !prefs && (
+        <SettingsFormRow label={t('settings.models.eventMode')} action={configure} />
       )}
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       {!saved &&
@@ -218,20 +252,18 @@ export function DecisionSettingsPanel({
     </>
   );
   return onboarding ? (
-    <section className="setup-suite setup-main-picker" aria-label={title}>
+    <section className="setup-suite setup-main-picker setup-enter-2" aria-label={title}>
       <header>
         <strong>{title}</strong>
         {configure}
-        <SetupModelCheck ready={Boolean(saved && (mode !== 'main' || !saved.mainUnavailable))} />
+        <SetupModelStatus ready={Boolean(saved && (mode !== 'main' || !saved.mainUnavailable))} />
       </header>
       {content}
     </section>
   ) : (
     <SettingsFieldGroup
-      title={title}
-      cardClassName="decision-model-settings"
-      headingInside
-      actions={configure}
+      title={t('settings.models.eventGroup')}
+      cardClassName="decision-model-settings settings-form-group settings-rows-card"
     >
       {content}
     </SettingsFieldGroup>
