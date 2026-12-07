@@ -9,6 +9,7 @@ import {
   outputIndexTriggersSql,
   runQuickCheck,
   seedOutputIndexSql,
+  SQLITE_V2_SCHEMA_VERSION,
 } from '@hh/sqlite-store-shared';
 import { EVENT_COLLECTIONS } from '@hh/storage';
 import { computeAgentDirName } from '../layout.js';
@@ -192,6 +193,7 @@ export async function createTargetSqliteDb(
       busyTimeoutMs,
     });
     db.exec(schemaSql);
+    db.exec(`PRAGMA user_version = ${SQLITE_V2_SCHEMA_VERSION};`);
     if (options.dropOutputTriggers) {
       db.exec(dropOutputIndexTriggersSql());
     }
@@ -225,6 +227,7 @@ export async function createBulkStagingTargetDb(
        PRAGMA foreign_keys = OFF;`,
     );
     db.exec(tablesSql);
+    db.exec(`PRAGMA user_version = ${SQLITE_V2_SCHEMA_VERSION};`);
     return db;
   } catch (error) {
     closeQuietly(db);

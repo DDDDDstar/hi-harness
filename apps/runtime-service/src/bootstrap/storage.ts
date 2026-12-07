@@ -6,6 +6,7 @@ import {
   defaultStorageRetirementSchedule,
   formatStorageInstanceName,
   type DataScope,
+  type JsonValue,
   type StorageInstanceCleanupProof,
   type StorageInstancesController,
 } from '@hh/contracts';
@@ -21,6 +22,7 @@ import {
   recoverInterruptedDirectorySwap,
   removePrivateFile,
   resolveCanonicalPath,
+  resolveContainedLocalPath,
   syncPrivateFile,
   writePrivateTextFile,
 } from '@hh/fs';
@@ -38,6 +40,7 @@ import {
   TopologyCoordinator,
   type LegacyV1Policy,
   type StorageBackend,
+  type StorageFormatRegistration,
   type StorageInstanceRecord,
   type StorageTopologyLayout,
 } from '@hh/storage';
@@ -184,6 +187,104 @@ function resolveInstanceRootDir(instance: StorageInstanceRecord, instancesRoot: 
     return path.isAbsolute(configured) ? configured : path.resolve(instancesRoot, configured);
   }
   return path.join(instancesRoot, instance.id);
+}
+
+async function assertInstanceRootWithinInstancesRoot(
+  rawRootDir: string,
+  instancesRoot: string,
+): Promise<string> {
+  if (typeof rawRootDir !== 'string' || rawRootDir.length === 0) {
+    throw new ApplicationError('invalid_request', 'storage_config_invalid_root_dir');
+  }
+  try {
+    return await resolveContainedLocalPath(instancesRoot, rawRootDir);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'storage_path_outside_instances_root';
+    throw new ApplicationError('invalid_request', code);
+  }
+}
+
+async function assertLocalInstancePathAllowed(
+  instance: StorageInstanceRecord,
+  dataRoot: string,
+  instancesRoot: string,
+  legacyV1Path: string,
+): Promise<void> {
+  if (instance.isRemote) return;
+  if (isSqliteV1Instance(instance)) {
+    const v1DbFile = await resolveV1DatabaseFilePath(instance, instancesRoot, legacyV1Path);
+    const canonicalV1 = await resolveCanonicalPath(v1DbFile);
+    const canonicalLegacy = await resolveCanonicalPath(legacyV1Path);
+    if (canonicalV1 !== canonicalLegacy) {
+      await assertInstanceRootWithinInstancesRoot(v1DbFile, dataRoot);
+    }
+    const configuredRoot = resolveConfiguredInstanceRoot(instance, instancesRoot);
+    if (configuredRoot) {
+      const canonicalConfigured = await resolveCanonicalPath(configuredRoot);
+      const canonicalLegacyDir = await resolveCanonicalPath(path.dirname(legacyV1Path));
+      if (canonicalConfigured !== canonicalLegacy && canonicalConfigured !== canonicalLegacyDir) {
+        await assertInstanceRootWithinInstancesRoot(configuredRoot, dataRoot);
+      }
+    }
+    return;
+  }
+
+  if (
+    instance.format === 'sqlite' &&
+    instance.formatVersion === 2 &&
+    instance.config &&
+    ('path' in instance.config || 'databasePath' in instance.config)
+  ) {
+    throw new ApplicationError('invalid_request', 'storage_config_unsupported_path_key');
+  }
+  const rootDir = resolveInstanceRootDir(instance, instancesRoot);
+  await assertInstanceRootWithinInstancesRoot(rootDir, instancesRoot);
+}
+
+async function validateStorageInstanceConfig(
+  registration: StorageFormatRegistration,
+  config: Readonly<Record<string, JsonValue>>,
+  instancesRoot: string,
+  legacyV1Path: string,
+): Promise<void> {
+  if (registration.format === 'sqlite' && registration.formatVersion === 2) {
+    if ('path' in config || 'databasePath' in config) {
+      throw new ApplicationError('invalid_request', 'storage_config_unsupported_path_key');
+    }
+    if ('rootDir' in config && config['rootDir'] !== undefined) {
+      if (typeof config['rootDir'] !== 'string' || config['rootDir'].length === 0) {
+        throw new ApplicationError('invalid_request', 'storage_config_invalid_root_dir');
+      }
+      await assertInstanceRootWithinInstancesRoot(config['rootDir'], instancesRoot);
+    }
+    return;
+  }
+
+  if (registration.format === 'sqlite' && registration.formatVersion === 1) {
+    const canonicalLegacy = await resolveCanonicalPath(legacyV1Path);
+    for (const key of ['databasePath', 'rootDir', 'path'] as const) {
+      if (!(key in config) || config[key] === undefined) continue;
+      const value = config[key];
+      if (typeof value !== 'string' || value.length === 0) {
+        throw new ApplicationError('invalid_request', `storage_config_invalid_${key}`);
+      }
+      const resolved = path.isAbsolute(value) ? value : path.resolve(instancesRoot, value);
+      const canonicalValue = await resolveCanonicalPath(resolved);
+      if (canonicalValue !== canonicalLegacy) {
+        await assertInstanceRootWithinInstancesRoot(value, instancesRoot);
+      }
+    }
+    return;
+  }
+
+  for (const key of ['rootDir', 'path', 'databasePath'] as const) {
+    if (!(key in config) || config[key] === undefined) continue;
+    const value = config[key];
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new ApplicationError('invalid_request', `storage_config_invalid_${key}`);
+    }
+    await assertInstanceRootWithinInstancesRoot(value, instancesRoot);
+  }
 }
 
 /**
@@ -683,6 +784,7 @@ export async function openRuntimeStorage(
       if (!plugin) {
         throw new ApplicationError('unavailable', `storage_plugin_missing: ${key}`);
       }
+      await assertLocalInstancePathAllowed(instance, dataRoot, instancesRoot, legacyV1Path);
       let rootDir: string;
       let backendOptions: Readonly<Record<string, unknown>> | undefined = instance.config;
       if (isSqliteV1Instance(instance)) {
@@ -710,7 +812,7 @@ export async function openRuntimeStorage(
       return backend;
     };
 
-    await cleanupStagingDirs(storagePlugins, [dbRoot, instancesRoot]);
+    const stagingCleanupDirs: string[] = [dbRoot, instancesRoot];
 
     const existingLayout = await TopologyCoordinator.loadLayout(layoutPath);
     const hasLayout = existingLayout !== null;
@@ -1095,31 +1197,137 @@ export async function openRuntimeStorage(
           await removePrivateFile(dirtyMarkerPath).catch(() => undefined);
         }
 
-        // Clean any abandoned staging dirs in parent directories of configured instances too.
-        const extraParents = initial.instances
-          .map((instance) => defaultResolveInstancePath(instance))
-          .filter((dir): dir is string => typeof dir === 'string' && dir.length > 0)
-          .map((dir) =>
-            path.dirname(path.isAbsolute(dir) ? dir : path.resolve(instancesRoot, dir)),
-          );
-        if (extraParents.length > 0) {
-          await cleanupStagingDirs(storagePlugins, extraParents);
+        // Recover any cleanupPending: true flags left over from an interrupted cleanup crash.
+        // Never blindly clear cleanupPending; verify disk state against persisted cleanupProof.
+        for (const candidate of coordinator.getLayout().instances) {
+          if (candidate.state !== 'retired' || candidate.cleanupPending !== true) continue;
+          if (candidate.isRemote || candidate.owned !== true) {
+            await coordinator.mutateLayout(null, (current, mutatedAt) => {
+              const index = current.instances.findIndex((item) => item.id === candidate.id);
+              if (index === -1) return { layout: current, result: undefined };
+              const {
+                cleanupPending: _clearedPending,
+                cleanupBlockedReason: _clearedReason,
+                ...rest
+              } = current.instances[index]!;
+              const nextInstances = current.instances.slice();
+              nextInstances[index] = { ...rest, state: 'cleaned', updatedAt: mutatedAt };
+              return { layout: { ...current, instances: nextInstances }, result: undefined };
+            });
+            continue;
+          }
+          const proof = candidate.cleanupProof;
+          let recoveredAction: 'cleaned' | 'retired' | 'blocked' = 'blocked';
+          let blockedReason: string | undefined;
+          if (!proof || !proof.targetPath || !proof.fileKey) {
+            recoveredAction = 'blocked';
+            blockedReason = 'missing_file_key';
+          } else {
+            try {
+              const identity = await identifyPrivatePath(proof.targetPath);
+              const expectedKind = proof.kind ?? 'directory';
+              if (identity.kind === expectedKind && identity.fileKey === proof.fileKey) {
+                recoveredAction = 'retired';
+              } else {
+                recoveredAction = 'blocked';
+                blockedReason = 'cleanup_recovery_proof_mismatch';
+              }
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+                recoveredAction = 'cleaned';
+              } else {
+                recoveredAction = 'blocked';
+                blockedReason = 'cleanup_recovery_proof_mismatch';
+              }
+            }
+          }
+          await coordinator.mutateLayout(null, (current, mutatedAt) => {
+            const index = current.instances.findIndex((item) => item.id === candidate.id);
+            if (index === -1) return { layout: current, result: undefined };
+            const {
+              cleanupPending: _clearedPending,
+              cleanupBlockedReason: _clearedReason,
+              ...rest
+            } = current.instances[index]!;
+            const nextInstances = current.instances.slice();
+            nextInstances[index] =
+              recoveredAction === 'cleaned'
+                ? { ...rest, state: 'cleaned', updatedAt: mutatedAt }
+                : recoveredAction === 'retired'
+                  ? { ...rest, state: 'retired', updatedAt: mutatedAt }
+                  : {
+                      ...rest,
+                      state: 'retired',
+                      cleanupBlockedReason: blockedReason ?? 'cleanup_recovery_proof_mismatch',
+                      updatedAt: mutatedAt,
+                    };
+            return { layout: { ...current, instances: nextInstances }, result: undefined };
+          });
         }
 
+        // Step A & B: Recover any interrupted directory swap per local directory instance BEFORE
+        // running cleanupProof authorization, offline migrations, or abandoned staging cleanup.
+        // Only refresh cleanupProof when the trusted swap journal proves previousTargetFileKey -> stagingFileKey.
+        for (const candidate of coordinator.getLayout().instances) {
+          if (
+            candidate.isRemote ||
+            isSqliteV1Instance(candidate) ||
+            candidate.state === 'cleaned'
+          ) {
+            continue;
+          }
+          try {
+            await assertLocalInstancePathAllowed(candidate, dataRoot, instancesRoot, legacyV1Path);
+          } catch {
+            continue;
+          }
+          const targetDir = resolveInstanceRootDir(candidate, instancesRoot);
+          stagingCleanupDirs.push(path.dirname(targetDir));
+          const recovery = await recoverInterruptedDirectorySwap(targetDir);
+          if (
+            recovery.recovered === true &&
+            (recovery.action === 'completed_swap' || recovery.action === 'cleaned_backup') &&
+            candidate.cleanupProof?.fileKey &&
+            recovery.previousTargetFileKey === candidate.cleanupProof.fileKey &&
+            recovery.stagingFileKey &&
+            recovery.currentTargetFileKey === recovery.stagingFileKey
+          ) {
+            const refreshedFileKey = recovery.currentTargetFileKey;
+            await coordinator.mutateLayout(null, (current, mutatedAt) => {
+              const index = current.instances.findIndex((item) => item.id === candidate.id);
+              if (index === -1) return { layout: current, result: undefined };
+              const existing = current.instances[index]!;
+              if (!existing.cleanupProof) return { layout: current, result: undefined };
+              const nextInstances = current.instances.slice();
+              nextInstances[index] = {
+                ...existing,
+                cleanupProof: {
+                  ...existing.cleanupProof,
+                  fileKey: refreshedFileKey,
+                  capturedAt: mutatedAt,
+                },
+                updatedAt: mutatedAt,
+              };
+              return { layout: { ...current, instances: nextInstances }, result: undefined };
+            });
+          }
+        }
+
+        const recoveredLayout = coordinator.getLayout();
         let hadOfflineMigration = false;
-        const primaryRecord = initial.instances.find(
-          (item) => item.id === initial.primaryStorageId,
+        const primaryRecord = recoveredLayout.instances.find(
+          (item) => item.id === recoveredLayout.primaryStorageId,
         );
         if (!primaryRecord) {
           throw new ApplicationError(
             'unavailable',
-            `Primary storage instance "${initial.primaryStorageId}" missing from layout`,
+            `Primary storage instance "${recoveredLayout.primaryStorageId}" missing from layout`,
           );
         }
 
-        // Run pending offline provisioning / interrupted syncing / needs_rebuild v2 migrations
+        // Step C: Run pending offline provisioning / interrupted syncing / needs_rebuild v2 migrations
         // before opening backends.
-        for (const candidate of initial.instances) {
+        for (const candidate of recoveredLayout.instances) {
           if (candidate.id === primaryRecord.id) continue;
           if (dirtyRecoveredPeerIds.has(candidate.id)) continue;
           if (
@@ -1143,6 +1351,7 @@ export async function openRuntimeStorage(
             isOwned && candidate.state !== 'provisioning' ? 'replace' : 'initialize';
 
           try {
+            await assertLocalInstancePathAllowed(candidate, dataRoot, instancesRoot, legacyV1Path);
             if (mode === 'replace') {
               await assertOwnedReplaceAuthorized(
                 candidate,
@@ -1413,6 +1622,9 @@ export async function openRuntimeStorage(
       }
     }
 
+    // Step D: Clean abandoned staging directories ONLY AFTER all swap recoveries and offline migrations finish.
+    await cleanupStagingDirs(storagePlugins, stagingCleanupDirs);
+
     const storage = new StorageManager({
       topology: coordinator,
       exclusive,
@@ -1458,23 +1670,34 @@ export async function openRuntimeStorage(
 
     const reconcileIntervalMs =
       options.retirementReconcileIntervalMs ?? DEFAULT_RETIREMENT_RECONCILE_INTERVAL_MS;
-    let reconcilingRetirements = false;
+    let isClosing = false;
+    let inFlightReconcile: Promise<void> | null = null;
     const retirementReconcileTimer =
       reconcileIntervalMs > 0
         ? setInterval(() => {
-            if (reconcilingRetirements) return;
-            reconcilingRetirements = true;
-            void retirement
+            if (isClosing || inFlightReconcile !== null) return;
+            const run = retirement
               .executeDueRetirements(nowMs())
-              .catch(() => undefined)
+              .then(
+                () => undefined,
+                () => undefined,
+              )
               .finally(() => {
-                reconcilingRetirements = false;
+                if (inFlightReconcile === run) {
+                  inFlightReconcile = null;
+                }
               });
+            inFlightReconcile = run;
           }, reconcileIntervalMs)
         : undefined;
     retirementReconcileTimer?.unref?.();
 
     const inspectInstance = async (instance: StorageInstanceRecord) => {
+      try {
+        await assertLocalInstancePathAllowed(instance, dataRoot, instancesRoot, legacyV1Path);
+      } catch {
+        return undefined;
+      }
       const targetPath = resolvePath(instance);
       if (!targetPath) return undefined;
       const listing = await listLocalSqliteFiles(targetPath);
@@ -1515,6 +1738,8 @@ export async function openRuntimeStorage(
       retirement,
       resolveInstancePath: resolvePath,
       inspectInstance,
+      validateConfig: (registration, config) =>
+        validateStorageInstanceConfig(registration, config, instancesRoot, legacyV1Path),
       ...(readOnlyControlPlane
         ? {
             readOnly: true,
@@ -1528,8 +1753,12 @@ export async function openRuntimeStorage(
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => {
       closing ??= (async () => {
+        isClosing = true;
         if (retirementReconcileTimer !== undefined) {
           clearInterval(retirementReconcileTimer);
+        }
+        if (inFlightReconcile !== null) {
+          await inFlightReconcile.catch(() => undefined);
         }
         try {
           await storage.close({

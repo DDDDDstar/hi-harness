@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -1953,6 +1953,118 @@ test('SQLite v2 persists monotonic recent_message max ID across delete and reope
       await backend2.close().catch(() => undefined);
     }
     if (backend1) await backend1.close().catch(() => undefined);
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('SQLite v2 stamps PRAGMA user_version atomically, guards uninitialized DBs on RO open, preserves progress high-water mark, and scans via temporary RO handles', async () => {
+  const rootDir = await mkdtemp(path.join(os.tmpdir(), 'hh-v2-batch3-'));
+  let exclusiveBackend;
+  let sharedBackend;
+  try {
+    exclusiveBackend = await createSqliteV2Backend({
+      id: 'v2-b3-excl',
+      rootDir,
+      exclusive: true,
+    });
+
+    // 1. Insert goal_progress seq=50, delete it, and verify maxSeq('goal_progress') stays >= 50 via sqlite_sequence!
+    const mainKey = agentStreamKey(PA1, 'main');
+    await exclusiveBackend.writer.apply({
+      batchId: 'prog-put-50',
+      streamKey: mainKey,
+      committedAt: '2026-12-07T08:00:00.000Z',
+      mutations: [
+        {
+          op: 'entity.put',
+          entityType: 'goal_progress',
+          scope: PA1,
+          key: 'prog-50',
+          state: {
+            seq: 50,
+            progressId: 'prog-50',
+            ownerId: 'user-1',
+            subjectType: 'goal',
+            subjectId: 'goal-1',
+            operationId: 'op-50',
+            summary: 'Milestone 50',
+            content: 'Body',
+            evidenceRefs: [],
+            actorType: 'agent',
+            actorId: 'agent-1',
+            recordedAt: '2026-12-07T08:00:00.000Z',
+          },
+        },
+      ],
+    });
+    await exclusiveBackend.writer.apply({
+      batchId: 'prog-del-50',
+      streamKey: mainKey,
+      committedAt: '2026-12-07T08:00:01.000Z',
+      mutations: [
+        {
+          op: 'entity.delete',
+          entityType: 'goal_progress',
+          scope: PA1,
+          target: { kind: 'key', key: 'prog-50' },
+        },
+      ],
+    });
+
+    // Verify PRAGMA user_version was stamped and maxSeq('goal_progress') survives deletion + uses temp RO handles.
+    const pa1MainPath = exclusiveBackend.layout.agentDbPath(PA1, 'main');
+    const inspectDb = new DatabaseSync(pa1MainPath, { readOnly: true });
+    try {
+      assert.equal(inspectDb.prepare('PRAGMA user_version').get().user_version, 1);
+    } finally {
+      inspectDb.close();
+    }
+
+    await exclusiveBackend.close();
+    exclusiveBackend = undefined;
+
+    // 2. Reopen fresh exclusive backend -> activeRoHandles must stay 0 across maxSeq & memory fleet scans!
+    exclusiveBackend = await createSqliteV2Backend({
+      id: 'v2-b3-reopen',
+      rootDir,
+      exclusive: true,
+      existingOnly: true,
+    });
+    assert.equal(exclusiveBackend.layout.stats().activeRoHandles, 0);
+    assert.equal(await exclusiveBackend.reader.maxSeq('goal_progress'), 50);
+    assert.deepEqual(await exclusiveBackend.reader.memory.listProcessingJobs(), []);
+    assert.equal(
+      exclusiveBackend.layout.stats().activeRoHandles,
+      0,
+      'fleet-wide maxSeq and memory scans must use temporary RO handles without inflating persistent pool',
+    );
+
+    // 3. Create an uninitialized 0-table PA file for PA2 (simulating mid-create crash or concurrent non-exclusive open).
+    const pa2Dir = exclusiveBackend.layout.agentDirectory(PA2);
+    await mkdir(pa2Dir, { recursive: true, mode: 0o700 });
+    await writeFile(path.join(pa2Dir, 'scope.json'), `${JSON.stringify(PA2)}\n`, 'utf8');
+    const emptyPa2Main = path.join(pa2Dir, 'pa-main.sqlite');
+    await writeFile(emptyPa2Main, '', 'utf8');
+
+    // Non-exclusive reader MUST throw retryable storage_initializing and never cache slot.ro.
+    sharedBackend = await createSqliteV2Backend({
+      id: 'v2-b3-shared',
+      rootDir,
+      exclusive: false,
+      existingOnly: true,
+    });
+    assert.throws(
+      () => sharedBackend.layout.getReadOnlyDb(PA2, 'main'),
+      (err) => err?.code === 'unavailable' && /storage_initializing/.test(err?.message ?? ''),
+    );
+    assert.equal(sharedBackend.layout.stats().activeRoHandles, 0);
+
+    // Exclusive reader discovering the leftover 0-table file treats it as unmaterialized (returns null) without crashing.
+    await exclusiveBackend.layout.discoverAgents();
+    assert.equal(exclusiveBackend.layout.getReadOnlyDb(PA2, 'main'), null);
+  } finally {
+    if (sharedBackend) await sharedBackend.close().catch(() => undefined);
+    if (exclusiveBackend) await exclusiveBackend.close().catch(() => undefined);
     await rm(rootDir, { recursive: true, force: true });
   }
 });

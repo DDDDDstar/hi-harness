@@ -69,6 +69,8 @@ export interface RegisterPeerOptions {
 export interface ClosePeerQueueOptions {
   /** When true, stops workers and frees memory without deleting spill files on disk. */
   readonly preserveQueueDir?: boolean;
+  /** Bounded budget (ms) to wait for quarantined in-flight apply() calls to settle before returning. */
+  readonly quarantineWaitTimeoutMs?: number;
 }
 
 export interface DrainPeersOptions {
@@ -124,6 +126,8 @@ interface DiskSegment {
   readonly offsets: number[];
   /** Estimated batch bytes per entry for micro-batch byte budgeting. */
   readonly entryBytes: number[];
+  /** Logical stream key per entry so spill micro-batches never span multiple streams. */
+  readonly entryStreamKeys: string[];
   closed: boolean;
   /** Reference count of active appends/reads pinning this segment against GC unlink. */
   pinCount: number;
@@ -294,11 +298,15 @@ export class HybridPeerQueue {
   private dirtyClearTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly dirtyStateQueue = new SerialQueue();
   private lastDirtyTruePromise: Promise<void> | null = null;
+  private inFlightDirtyTruePromise: Promise<void> | null = null;
+  private inFlightPrimaryCommits = 0;
+  private hasFailedDegradePersistence = false;
 
-  // Registered active peer workers and degraded peer records.
+  // Registered active peer workers, degraded records, and quarantined unsettled apply() calls.
   private readonly peers = new Map<string, PeerWorkerState>();
   private readonly degradingPeers = new Map<string, Promise<void>>();
   private readonly degradedPeers = new Map<string, { cursor: number; reason: string }>();
+  private readonly quarantinedPeers = new Map<string, Promise<void>>();
   private readonly drainWaiters = new Set<() => void>();
 
   constructor(options: HybridPeerQueueOptions = {}) {
@@ -374,9 +382,9 @@ export class HybridPeerQueue {
       oldest = Math.min(oldest, firstPendingSeq);
     }
     if (!Number.isFinite(oldest)) {
-      return this.headSeq;
+      return Math.max(this.minAckedSeq, this.headSeq);
     }
-    return Math.max(0, oldest - 1);
+    return Math.max(this.minAckedSeq, oldest - 1);
   }
 
   private async cleanStaleRunDirs(): Promise<void> {
@@ -401,6 +409,12 @@ export class HybridPeerQueue {
       throw new ApplicationError(
         'conflict',
         `Peer "${backend.id}" is already registered in HybridPeerQueue`,
+      );
+    }
+    if (this.quarantinedPeers.has(backend.id)) {
+      throw new ApplicationError(
+        'unavailable',
+        `peer_apply_in_flight: peer "${backend.id}" still has an unsettled apply call`,
       );
     }
     const startSeq = options.startSeq ?? this.headSeq;
@@ -429,13 +443,15 @@ export class HybridPeerQueue {
     };
     this.peers.set(backend.id, peer);
     peer.loopPromise = this.runPeerLoop(peer);
-    if (startSeq < this.headSeq) {
+    if (startSeq < this.headSeq || this.inFlightPrimaryCommits > 0) {
       this.cancelDirtyClearTimer();
       if (!this.dirty && this.onDirtyStateChange) {
         this.dirty = true;
         this.lastDirtyTruePromise = this.enqueueDirtyTransition(true);
       }
-      this.wakePeer(peer);
+      if (startSeq < this.headSeq) {
+        this.wakePeer(peer);
+      }
     }
   }
 
@@ -454,6 +470,31 @@ export class HybridPeerQueue {
 
   hasPeer(peerId: string): boolean {
     return this.peers.has(peerId);
+  }
+
+  isPeerQuarantined(peerId: string): boolean {
+    return this.quarantinedPeers.has(peerId);
+  }
+
+  getPeerQuarantine(peerId: string): Promise<void> | undefined {
+    return this.quarantinedPeers.get(peerId);
+  }
+
+  private quarantineInFlightCall(peerId: string, rawInvokePromise: Promise<unknown>): void {
+    const previous = this.quarantinedPeers.get(peerId);
+    const settledCurrent = rawInvokePromise.then(
+      () => undefined,
+      () => undefined,
+    );
+    const combined = previous
+      ? Promise.allSettled([previous, settledCurrent]).then(() => undefined)
+      : settledCurrent;
+    const tracked = combined.finally(() => {
+      if (this.quarantinedPeers.get(peerId) === tracked) {
+        this.quarantinedPeers.delete(peerId);
+      }
+    });
+    this.quarantinedPeers.set(peerId, tracked);
   }
 
   getActivePeerIds(): string[] {
@@ -476,6 +517,71 @@ export class HybridPeerQueue {
     });
   }
 
+  private persistDirtyTrueStrict(): Promise<void> {
+    const callback = this.onDirtyStateChange;
+    if (!callback) return Promise.resolve();
+    if (this.dirty && this.inFlightDirtyTruePromise === null) {
+      return Promise.resolve();
+    }
+    if (this.inFlightDirtyTruePromise !== null) {
+      return this.inFlightDirtyTruePromise;
+    }
+    this.cancelDirtyClearTimer();
+    this.dirty = true;
+    const pending = this.dirtyStateQueue
+      .run(async () => {
+        await callback(true);
+      })
+      .then(
+        () => {
+          if (this.inFlightDirtyTruePromise === pending) {
+            this.inFlightDirtyTruePromise = null;
+          }
+        },
+        (error) => {
+          if (this.inFlightDirtyTruePromise === pending) {
+            this.inFlightDirtyTruePromise = null;
+          }
+          this.dirty = false;
+          throw error;
+        },
+      );
+    this.inFlightDirtyTruePromise = pending;
+    this.lastDirtyTruePromise = pending;
+    return pending;
+  }
+
+  /**
+   * Must be called BEFORE `primary.writer.apply()` so `.peer-dirty.json` is durably persisted
+   * prior to mutating Primary whenever active peers exist. Returns an idempotent completion
+   * callback that MUST be invoked in `finally`.
+   */
+  async beginPrimaryCommit(): Promise<() => void> {
+    if (this.closed) {
+      throw new StorageClosedError('storage_closed');
+    }
+    this.inFlightPrimaryCommits += 1;
+    this.cancelDirtyClearTimer();
+    try {
+      if (this.peers.size > 0 && this.onDirtyStateChange) {
+        await this.persistDirtyTrueStrict();
+      }
+    } catch (error) {
+      this.inFlightPrimaryCommits = Math.max(0, this.inFlightPrimaryCommits - 1);
+      this.scheduleDirtyClearIfCaughtUp();
+      throw error;
+    }
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      this.inFlightPrimaryCommits = Math.max(0, this.inFlightPrimaryCommits - 1);
+      if (this.inFlightPrimaryCommits === 0) {
+        this.scheduleDirtyClearIfCaughtUp();
+      }
+    };
+  }
+
   private cancelDirtyClearTimer(): void {
     if (this.dirtyClearTimer !== null) {
       clearTimeout(this.dirtyClearTimer);
@@ -490,14 +596,24 @@ export class HybridPeerQueue {
     return true;
   }
 
+  private canClearDirty(forClose = false): boolean {
+    if (!forClose && this.closed) return false;
+    return (
+      this.dirty &&
+      this.inFlightPrimaryCommits === 0 &&
+      this.degradingPeers.size === 0 &&
+      !this.hasFailedDegradePersistence &&
+      this.areAllActivePeersCaughtUp()
+    );
+  }
+
   private scheduleDirtyClearIfCaughtUp(): void {
-    if (this.closed || !this.dirty || !this.onDirtyStateChange) return;
-    if (!this.areAllActivePeersCaughtUp()) return;
+    if (!this.onDirtyStateChange || !this.canClearDirty(false)) return;
     if (this.dirtyClearTimer !== null) return;
 
     const finishClear = () => {
       this.dirtyClearTimer = null;
-      if (this.closed || !this.dirty || !this.areAllActivePeersCaughtUp()) return;
+      if (!this.canClearDirty(false)) return;
       this.dirty = false;
       this.lastDirtyTruePromise = null;
       void this.enqueueDirtyTransition(false);
@@ -515,18 +631,22 @@ export class HybridPeerQueue {
   /** Awaits any in-flight dirty-state persistence callback (e.g. `.peer-dirty.json`). */
   async ensureDirtyMarkerPersisted(): Promise<void> {
     if (this.lastDirtyTruePromise) {
-      await this.lastDirtyTruePromise;
+      await this.lastDirtyTruePromise.catch(() => undefined);
     }
     await this.dirtyStateQueue.idle();
   }
 
-  private scheduleSpillFlush(): void {
+  private scheduleSpillFlush(fromRetryTimer = false): void {
     if (this.closed || !this.runDir) return;
-    if (this.spillRetryTimer !== null) {
+    if (fromRetryTimer && this.spillRetryTimer !== null) {
       clearTimeout(this.spillRetryTimer);
       this.spillRetryTimer = null;
     }
     this.spillFlushRequested = true;
+    if (this.spillRetryTimer !== null && !fromRetryTimer) {
+      // Preserve active exponential backoff timer instead of hammering a failing disk on every enqueue.
+      return;
+    }
     if (this.spillFlushPromise) return;
     this.spillFlushPromise = this.runSpillFlushLoop().finally(() => {
       this.spillFlushPromise = null;
@@ -565,7 +685,7 @@ export class HybridPeerQueue {
           this.spillRetryTimer = setTimeout(() => {
             this.spillRetryTimer = null;
             if (!this.closed && this.pendingSpillEntries.size > 0 && this.peers.size > 0) {
-              this.scheduleSpillFlush();
+              this.scheduleSpillFlush(true);
             }
           }, retryDelayMs);
           this.spillRetryTimer.unref?.();
@@ -593,7 +713,7 @@ export class HybridPeerQueue {
 
     this.cancelDirtyClearTimer();
     const becameDirty = !this.dirty;
-    let dirtyTransitionPromise: Promise<void> | null = null;
+    let dirtyTransitionPromise: Promise<void> | null = this.inFlightDirtyTruePromise;
     if (becameDirty) {
       this.dirty = true;
       if (this.onDirtyStateChange) {
@@ -643,17 +763,51 @@ export class HybridPeerQueue {
         this.wakeAllWorkers();
       }
     } else {
-      // Currently in spill mode: stage in RAM hot tail in O(1) and wake background spill flusher.
+      // Currently in spill mode: stage in RAM hot tail in O(1), enforce hard memory cap when
+      // disk spill is currently backed off on failure, and wake background spill flusher.
       this.pendingSpillEntries.set(seq, entry);
       this.pendingSpillBytes += bytes;
       if (dirtyTransitionPromise) {
-        await dirtyTransitionPromise;
+        await dirtyTransitionPromise.catch(() => undefined);
       }
       this.wakeAllWorkers();
+      if (this.spillRetryTimer !== null) {
+        const totalRamEntries = this.memoryEntries.size + this.pendingSpillEntries.size;
+        const totalRamBytes = this.memoryBytes + this.pendingSpillBytes;
+        const singleOversizedExempt =
+          totalRamEntries === 1 && totalRamEntries <= this.hardMemoryCapEntries;
+        if (
+          !singleOversizedExempt &&
+          (totalRamBytes > this.hardMemoryCapBytes || totalRamEntries > this.hardMemoryCapEntries)
+        ) {
+          await this.enforceHardMemoryCap();
+        }
+      }
       this.scheduleSpillFlush();
     }
 
     return seq;
+  }
+
+  private async enforceHardMemoryCap(): Promise<void> {
+    await this.gc();
+    while (
+      this.peers.size > 0 &&
+      (this.memoryBytes + this.pendingSpillBytes > this.hardMemoryCapBytes ||
+        this.memoryEntries.size + this.pendingSpillEntries.size > this.hardMemoryCapEntries)
+    ) {
+      const totalRamEntries = this.memoryEntries.size + this.pendingSpillEntries.size;
+      if (totalRamEntries === 1 && totalRamEntries <= this.hardMemoryCapEntries) {
+        break;
+      }
+      const slowest = this.findSlowestLaggingPeer();
+      if (!slowest) break;
+      await this.degradePeer(
+        slowest,
+        `hard_memory_cap_exceeded (${this.memoryBytes + this.pendingSpillBytes} bytes / ${totalRamEntries} entries)`,
+      );
+    }
+    await this.gc();
   }
 
   private async handleSpillFailure(error: unknown): Promise<void> {
@@ -722,6 +876,7 @@ export class HybridPeerQueue {
           offset += lineBytes;
           staged.segment.offsets.push(offset);
           staged.segment.entryBytes.push(entry.bytes);
+          staged.segment.entryStreamKeys.push(entry.batch.streamKey);
           staged.segment.endSeq = entry.seq;
           staged.segment.bytes = offset;
 
@@ -813,6 +968,7 @@ export class HybridPeerQueue {
             bytes: 0,
             offsets: [0],
             entryBytes: [],
+            entryStreamKeys: [],
             closed: false,
             pinCount: 1,
           };
@@ -883,7 +1039,7 @@ export class HybridPeerQueue {
 
   private async enforceDiskLimitIfNeeded(): Promise<void> {
     while (this.diskBytes > this.maxDiskBytes && this.peers.size > 0) {
-      const slowest = this.findSlowestLaggingPeer() ?? this.findSlowestPeer();
+      const slowest = this.findSlowestLaggingPeer();
       if (!slowest) break;
       await this.degradePeer(
         slowest,
@@ -916,6 +1072,7 @@ export class HybridPeerQueue {
     // 1. Check RAM or pending spill hot tail first.
     const firstInMem = this.memoryEntries.get(startSeq) ?? this.pendingSpillEntries.get(startSeq);
     if (firstInMem) {
+      const streamKey = firstInMem.batch.streamKey;
       const batches: LogicalMutationBatch[] = [firstInMem.batch];
       let endSeq = firstInMem.seq;
       let totalBytes = firstInMem.bytes;
@@ -926,6 +1083,8 @@ export class HybridPeerQueue {
       ) {
         const next = this.memoryEntries.get(seq) ?? this.pendingSpillEntries.get(seq);
         if (!next) break;
+        // Split micro-batches on streamKey boundary so SqliteV2 applyBatch is always single-file atomic.
+        if (next.batch.streamKey !== streamKey) break;
         if (totalBytes + next.bytes > this.maxBatchBytes) break;
         batches.push(next.batch);
         endSeq = next.seq;
@@ -957,11 +1116,13 @@ export class HybridPeerQueue {
 
     const firstIndex = startSeq - segment.startSeq;
     const maxIndexInSeg = segment.endSeq - segment.startSeq;
+    const firstStreamKey = segment.entryStreamKeys[firstIndex];
     let lastIndex = firstIndex;
     let totalBytes = segment.entryBytes[firstIndex] ?? 0;
     while (
       lastIndex < maxIndexInSeg &&
       lastIndex - firstIndex + 1 < this.maxBatchCount &&
+      segment.entryStreamKeys[lastIndex + 1] === firstStreamKey &&
       totalBytes + (segment.entryBytes[lastIndex + 1] ?? 0) <= this.maxBatchBytes
     ) {
       lastIndex += 1;
@@ -1047,7 +1208,10 @@ export class HybridPeerQueue {
     peer.inExternalCall = true;
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      let rawSettled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
+
+      const rawPromise = Promise.resolve().then(invoke);
 
       const clearTimer = () => {
         if (timer !== null) {
@@ -1063,6 +1227,9 @@ export class HybridPeerQueue {
         if (peer.callGeneration === gen) {
           peer.callGeneration += 1;
         }
+        if (!rawSettled) {
+          this.quarantineInFlightCall(peer.id, rawPromise);
+        }
         if (settled) return;
         settled = true;
         clearTimer();
@@ -1071,6 +1238,7 @@ export class HybridPeerQueue {
       };
 
       const finishResolve = () => {
+        rawSettled = true;
         if (settled || peer.callGeneration !== gen) return;
         settled = true;
         clearTimer();
@@ -1079,6 +1247,7 @@ export class HybridPeerQueue {
       };
 
       const finishReject = (err: unknown) => {
+        rawSettled = true;
         if (settled || peer.callGeneration !== gen) return;
         settled = true;
         clearTimer();
@@ -1090,8 +1259,12 @@ export class HybridPeerQueue {
       timer = setTimeout(
         () => {
           if (settled || peer.callGeneration !== gen) return;
-          // Advance generation so a late-settling hung promise cannot corrupt cursor or double-retry.
+          // Advance generation and quarantine the unsettled apply() call so this peer cannot
+          // receive concurrent retries, be re-registered, or be promoted until the call settles.
           peer.callGeneration += 1;
+          if (!rawSettled) {
+            this.quarantineInFlightCall(peer.id, rawPromise);
+          }
           settled = true;
           clearTimer();
           peer.inExternalCall = false;
@@ -1106,7 +1279,7 @@ export class HybridPeerQueue {
       );
       timer.unref?.();
 
-      Promise.resolve().then(invoke).then(finishResolve, finishReject);
+      rawPromise.then(finishResolve, finishReject);
     });
   }
 
@@ -1191,11 +1364,17 @@ export class HybridPeerQueue {
             break;
           }
 
-          // Transient error -> never skip batch; exponential backoff in place up to maxRetryWindowMs.
+          // Timeout leaves the underlying apply() unsettled in flight -> non-retryable; degrade & quarantine.
           const isTimeout = Boolean((error as { isApplyTimeout?: unknown })?.isApplyTimeout);
+          if (isTimeout) {
+            await this.degradePeer(peer, `peer_apply_timeout: ${formatErrorMessage(error)}`, error);
+            break;
+          }
+
+          // Transient error -> never skip batch; exponential backoff in place up to maxRetryWindowMs.
           const nowMs = this.now();
           if (peer.firstFailureAt === null) {
-            peer.firstFailureAt = isTimeout ? callStartedAt : nowMs;
+            peer.firstFailureAt = nowMs;
           }
           const elapsedMs = nowMs - peer.firstFailureAt;
           if (elapsedMs >= this.maxRetryWindowMs) {
@@ -1228,27 +1407,32 @@ export class HybridPeerQueue {
     this.peers.delete(peer.id);
     this.cancelPeerTimersAndWake(peer);
 
-    const finalize = (async () => {
-      try {
-        await this.gc();
-        if (this.onPeerNeedsRebuild) {
-          try {
-            await this.onPeerNeedsRebuild(peer.id, reason, error);
-          } catch {
-            // Keep the queue and other peers healthy even if a state listener throws.
-          }
-        }
-      } finally {
-        peer.status = 'degraded';
-        this.degradedPeers.set(peer.id, { cursor: peer.cursor, reason });
-        this.degradingPeers.delete(peer.id);
-        this.scheduleDirtyClearIfCaughtUp();
-        this.notifyDrainWaiters();
-      }
-    })();
-
+    // Register in degradingPeers BEFORE running gc() or onPeerNeedsRebuild so canClearDirty()
+    // never clears `.peer-dirty.json` while peer degradation persistence is still in flight.
+    let resolveFinalize!: () => void;
+    const finalize = new Promise<void>((resolve) => {
+      resolveFinalize = resolve;
+    });
     this.degradingPeers.set(peer.id, finalize);
-    await finalize;
+
+    try {
+      await this.gc();
+      if (this.onPeerNeedsRebuild) {
+        try {
+          await this.onPeerNeedsRebuild(peer.id, reason, error);
+        } catch {
+          // Keep dirty marker persisted so crash recovery still forces rebuild on restart.
+          this.hasFailedDegradePersistence = true;
+        }
+      }
+    } finally {
+      peer.status = 'degraded';
+      this.degradedPeers.set(peer.id, { cursor: peer.cursor, reason });
+      this.degradingPeers.delete(peer.id);
+      this.scheduleDirtyClearIfCaughtUp();
+      this.notifyDrainWaiters();
+      resolveFinalize();
+    }
   }
 
   private async gc(): Promise<void> {
@@ -1568,6 +1752,20 @@ export class HybridPeerQueue {
       stoppingPeers.filter((peer) => !peer.inExternalCall).map((peer) => peer.loopPromise),
     );
 
+    // Wait for any in-flight degradation callbacks before deciding whether dirty marker can be cleared.
+    if (this.degradingPeers.size > 0) {
+      await Promise.allSettled([...this.degradingPeers.values()]);
+    }
+
+    // Bounded wait for quarantined unsettled apply() calls so short-lived calls finish cleanly before close.
+    const quarantineWaitMs = options.quarantineWaitTimeoutMs ?? 0;
+    if (quarantineWaitMs > 0 && this.quarantinedPeers.size > 0) {
+      await this.waitWithDeadline(
+        Promise.allSettled([...this.quarantinedPeers.values()]),
+        Date.now() + quarantineWaitMs,
+      );
+    }
+
     if (this.spillFlushPromise) {
       await this.spillFlushPromise.catch(() => undefined);
     }
@@ -1582,7 +1780,13 @@ export class HybridPeerQueue {
     this.diskBytes = 0;
     this.mode = 'memory';
 
-    if (allCaughtUp && this.dirty) {
+    const shouldClearDirty =
+      allCaughtUp &&
+      this.dirty &&
+      this.inFlightPrimaryCommits === 0 &&
+      this.degradingPeers.size === 0 &&
+      !this.hasFailedDegradePersistence;
+    if (shouldClearDirty) {
       this.dirty = false;
       this.lastDirtyTruePromise = null;
       await this.enqueueDirtyTransition(false);

@@ -180,7 +180,12 @@ function applyRecordDelete(db: DatabaseSync, table: string, m: RecordDeleteMutat
   ).run(m.scope.tenantId, m.scope.accountId, m.scope.agentId, m.collection, m.id);
 }
 
-function applyEntityPut(db: DatabaseSync, table: string, m: EntityPutMutation): void {
+function applyEntityPut(
+  db: DatabaseSync,
+  table: string,
+  m: EntityPutMutation,
+  enforceExpectedRevision: boolean,
+): void {
   const s = m.state;
 
   switch (m.entityType) {
@@ -508,6 +513,7 @@ function applyEntityPut(db: DatabaseSync, table: string, m: EntityPutMutation): 
         asNullableString(s['runId']),
         asString(s['recordedAt'], 'goal_progress.recordedAt'),
       );
+      advanceSqliteSequenceIfPresent(db, 'progress', seq);
       return;
     }
 
@@ -1072,23 +1078,26 @@ function applyEntityPut(db: DatabaseSync, table: string, m: EntityPutMutation): 
       }
       const sectionsJson =
         typeof s['sections'] === 'string' ? s['sections'] : JSON.stringify(s['sections'] ?? []);
-      prepareCached(
-        db,
-        `INSERT INTO prompt_captures (
-           tenant, account, agent, principal, id, observation_id,
-           captured_at, source, sections, body
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           tenant=excluded.tenant,
-           account=excluded.account,
-           agent=excluded.agent,
-           principal=excluded.principal,
-           observation_id=excluded.observation_id,
-           captured_at=excluded.captured_at,
-           source=excluded.source,
-           sections=excluded.sections,
-           body=excluded.body`,
-      ).run(
+      const sql = enforceExpectedRevision
+        ? `INSERT INTO prompt_captures (
+             tenant, account, agent, principal, id, observation_id,
+             captured_at, source, sections, body
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        : `INSERT INTO prompt_captures (
+             tenant, account, agent, principal, id, observation_id,
+             captured_at, source, sections, body
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             tenant=excluded.tenant,
+             account=excluded.account,
+             agent=excluded.agent,
+             principal=excluded.principal,
+             observation_id=excluded.observation_id,
+             captured_at=excluded.captured_at,
+             source=excluded.source,
+             sections=excluded.sections,
+             body=excluded.body`;
+      prepareCached(db, sql).run(
         tenantId,
         accountId,
         agentId,
@@ -1626,7 +1635,7 @@ function applyMutation(
       applyRecordDelete(db, table, mutation);
       return;
     case 'entity.put':
-      applyEntityPut(db, table, mutation);
+      applyEntityPut(db, table, mutation, enforceExpectedRevision);
       return;
     case 'entity.delete':
       applyEntityDelete(db, table, mutation);

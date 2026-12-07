@@ -2364,3 +2364,66 @@ test('v1 -> v2 auto-upgrades pre-v35 source on isolated staging copy without tou
     await rm(workDir, { recursive: true, force: true });
   }
 });
+
+test('cleanupAbandonedStagingDirectories handles hyphenated UUID target dirs and preserves active swap-journal staging dirs without creating lock files on clean swap checks', async () => {
+  const workDir = await mkdtemp(path.join(os.tmpdir(), 'hh-mig-swap-guard-'));
+  try {
+    // 1. Clean recoverInterruptedDirectorySwap fast-path must NOT create .migrate-lock-*.sqlite
+    const cleanTarget = path.join(workDir, 'standard-sqlite-v2-001');
+    await mkdir(cleanTarget, { recursive: true, mode: 0o700 });
+    const cleanResult = await recoverInterruptedDirectorySwap(cleanTarget);
+    assert.equal(cleanResult.recovered, false);
+    const entriesAfterFastPath = await readdir(workDir);
+    assert.equal(
+      entriesAfterFastPath.some((name) => name.startsWith('.migrate-lock-')),
+      false,
+      'lockless fast-path must not create lock files when no swap journal exists',
+    );
+
+    // 2. Staging dir referenced by .swap-<target>.json MUST survive cleanupAbandonedStagingDirectories
+    const swapTarget = path.join(workDir, 'standard-sqlite-v2-002');
+    const swapStaging = path.join(
+      workDir,
+      '.staging-standard-sqlite-v2-002-11111111-2222-3333-4444-555555555555',
+    );
+    const abandonedSibling = path.join(
+      workDir,
+      '.staging-standard-sqlite-v2-002-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    );
+    const backupDir = path.join(workDir, '.old-standard-sqlite-v2-002-backup');
+    await mkdir(swapStaging, { recursive: true, mode: 0o700 });
+    await writeFile(path.join(swapStaging, 'marker.txt'), 'swap-winner', 'utf8');
+    await mkdir(abandonedSibling, { recursive: true, mode: 0o700 });
+    await mkdir(backupDir, { recursive: true, mode: 0o700 });
+    await writeFile(
+      path.join(workDir, '.swap-standard-sqlite-v2-002.json'),
+      `${JSON.stringify({
+        version: 1,
+        targetDir: swapTarget,
+        stagingDir: swapStaging,
+        backupDir,
+        phase: 'swapping',
+      })}\n`,
+      'utf8',
+    );
+
+    const removedParentScan = await cleanupAbandonedStagingDirectories(workDir);
+    assert.deepEqual(removedParentScan, [abandonedSibling]);
+    assert.equal(await pathExists(swapStaging), true, 'swap-referenced staging dir must survive');
+    assert.equal(await pathExists(abandonedSibling), false);
+
+    // Scoped cleanup with targetDir also preserves the journal-referenced staging dir.
+    const removedScoped = await cleanupAbandonedStagingDirectories(workDir, swapTarget);
+    assert.deepEqual(removedScoped, []);
+    assert.equal(await pathExists(swapStaging), true);
+
+    // Completing swap recovery promotes swapStaging -> swapTarget cleanly.
+    const recovered = await recoverInterruptedDirectorySwap(swapTarget);
+    assert.equal(recovered.recovered, true);
+    assert.equal(recovered.action, 'completed_swap');
+    assert.equal(await readFile(path.join(swapTarget, 'marker.txt'), 'utf8'), 'swap-winner');
+    assert.equal(await pathExists(backupDir), false);
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+});

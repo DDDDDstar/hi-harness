@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -460,7 +460,7 @@ test('failed create provisioning stays non-needs_rebuild, never replaces unrelat
 
   const dataRoot = join(root, 'data');
   const installed = await createTestPluginCatalog(root);
-  const unrelatedDir = join(root, 'unrelated-existing-dir');
+  const unrelatedDir = join(dataRoot, 'db', 'instances', 'unrelated-existing-dir');
   await mkdir(unrelatedDir, { recursive: true, mode: 0o700 });
   await writeFile(join(unrelatedDir, 'user-file.txt'), 'precious user data\n', { mode: 0o600 });
 
@@ -1920,4 +1920,178 @@ test('openRuntimeStorage reports directoryPath, SQLite stats (DB/table counts & 
   assert.equal(promotedList.snapshot.primaryStorageId, 'sqlite-v1-legacy');
   const promotedV1 = promotedList.snapshot.instances.find((item) => item.id === 'sqlite-v1-legacy');
   assert.equal(promotedV1?.retainPermanently, undefined);
+});
+
+test('control-plane create and inspectInstance enforce instancesRoot path containment and reject symlinks or unsupported path keys', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-runtime-storage-containment-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const dataRoot = join(root, 'data');
+  const outsideDir = join(root, 'outside-secret');
+  await mkdir(outsideDir, { recursive: true, mode: 0o700 });
+  await writeFile(join(outsideDir, 'secret.sqlite'), 'not-storage', { mode: 0o600 });
+
+  const installed = await createTestPluginCatalog(root);
+  const opened = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+  t.after(() => closeRuntimeStorage(opened));
+
+  const instancesRoot = join(dataRoot, 'db', 'instances');
+  const escapedLink = join(instancesRoot, 'escaped-link');
+  const danglingLink = join(instancesRoot, 'dangling-link');
+  await symlink(outsideDir, escapedLink);
+  await symlink(join(root, 'nonexistent-outside'), danglingLink);
+
+  const invalidConfigs = [
+    { rootDir: outsideDir },
+    { rootDir: instancesRoot },
+    { rootDir: '../outside-secret' },
+    { rootDir: escapedLink },
+    { rootDir: danglingLink },
+    { path: join(instancesRoot, 'via-path') },
+    { databasePath: join(instancesRoot, 'via-db-path') },
+  ];
+  for (let i = 0; i < invalidConfigs.length; i++) {
+    await assert.rejects(
+      opened.controller.execute({
+        action: 'create',
+        operationId: `op-invalid-path-${i}`,
+        expectedRevision: opened.storage.topology.configRevision,
+        format: { format: 'sqlite', formatVersion: 2 },
+        config: invalidConfigs[i],
+      }),
+      (err) => err?.code === 'invalid_request',
+      `expected config #${i} to be rejected`,
+    );
+  }
+
+  // Valid subdirectory strictly inside instancesRoot succeeds.
+  const validPeerDir = join(instancesRoot, 'custom-peer-dir');
+  const created = await opened.controller.execute({
+    action: 'create',
+    operationId: 'op-valid-contained-peer',
+    expectedRevision: opened.storage.topology.configRevision,
+    format: { format: 'sqlite', formatVersion: 2 },
+    config: { rootDir: validPeerDir },
+  });
+  assert.ok(
+    created.snapshot.instances.some(
+      (item) => item.config?.rootDir === validPeerDir && item.state === 'provisioning',
+    ),
+  );
+  await closeRuntimeStorage(opened);
+
+  // Manually injecting an out-of-bounds sqlite@2 instance into db.json must not be inspected on startup.
+  const layoutPath = join(dataRoot, 'db', 'db.json');
+  const rawLayout = JSON.parse(await readFile(layoutPath, 'utf8'));
+  rawLayout.instances.push({
+    id: 'standard-sqlite-v2-999',
+    type: 'standard',
+    format: 'sqlite',
+    formatVersion: 2,
+    config: { rootDir: outsideDir },
+    state: 'retired',
+    owned: false,
+    updatedAt: new Date().toISOString(),
+  });
+  await writeFile(layoutPath, `${JSON.stringify(rawLayout, null, 2)}\n`);
+
+  const reopened = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+  t.after(() => closeRuntimeStorage(reopened));
+  const listed = (await reopened.controller.execute({ action: 'list' })).snapshot;
+  const tampered = listed.instances.find((item) => item.id === 'standard-sqlite-v2-999');
+  assert.ok(tampered);
+  assert.equal(tampered.stats, undefined, 'out-of-bounds instance must never be inspected');
+});
+
+test('startup recovers crashed cleanupPending flags against persisted cleanupProof and refreshes proof only on trusted swap journal', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-runtime-storage-recovery-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const dataRoot = join(root, 'data');
+  const installed = await createTestPluginCatalog(root);
+  const first = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+
+  // Create & provision a second v2 instance so it gets an owned cleanupProof.
+  const created = await first.controller.execute({
+    action: 'create',
+    operationId: 'op-create-v2-second',
+    expectedRevision: first.storage.topology.configRevision,
+    format: { format: 'sqlite', formatVersion: 2 },
+    config: {},
+  });
+  const secondId = created.snapshot.instances.find((item) => item.state === 'provisioning')?.id;
+  assert.ok(secondId);
+  await closeRuntimeStorage(first);
+
+  const second = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+  const secondRec = second.storage.topology.getInstance(secondId);
+  assert.equal(secondRec?.state, 'active');
+  assert.ok(secondRec?.cleanupProof?.fileKey);
+
+  // Immediately retire the second instance so it becomes 'retired' with cleanupProof.
+  await second.controller.execute({
+    action: 'retire',
+    operationId: 'op-retire-second',
+    expectedRevision: second.storage.topology.configRevision,
+    targetId: secondId,
+    delayed: false,
+  });
+  await closeRuntimeStorage(second);
+
+  // Case 1: Simulate crash mid-cleanup where disk dir still exists and matches proof -> clears cleanupPending to 'retired'.
+  const layoutPath = join(dataRoot, 'db', 'db.json');
+  const layout1 = JSON.parse(await readFile(layoutPath, 'utf8'));
+  const target1 = layout1.instances.find((item) => item.id === secondId);
+  target1.cleanupPending = true;
+  await writeFile(layoutPath, `${JSON.stringify(layout1, null, 2)}\n`);
+
+  const third = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+  const recAfterMatch = third.storage.topology.getInstance(secondId);
+  assert.equal(recAfterMatch?.state, 'retired');
+  assert.equal(recAfterMatch?.cleanupPending, undefined);
+  assert.equal(recAfterMatch?.cleanupBlockedReason, undefined);
+  await closeRuntimeStorage(third);
+
+  // Case 2: Simulate crash mid-cleanup where disk dir was already deleted -> advances to 'cleaned'.
+  await rm(target1.cleanupProof.targetPath, { recursive: true, force: true });
+  const layout2 = JSON.parse(await readFile(layoutPath, 'utf8'));
+  const target2 = layout2.instances.find((item) => item.id === secondId);
+  target2.cleanupPending = true;
+  await writeFile(layoutPath, `${JSON.stringify(layout2, null, 2)}\n`);
+
+  const fourth = await openRuntimeStorage({
+    dataRoot,
+    exclusive: true,
+    retirementReconcileIntervalMs: 0,
+    installedPlugins: installed,
+  });
+  t.after(() => closeRuntimeStorage(fourth));
+  const recAfterDeleted = fourth.storage.topology.getInstance(secondId);
+  assert.equal(recAfterDeleted?.state, 'cleaned');
+  assert.equal(recAfterDeleted?.cleanupPending, undefined);
 });

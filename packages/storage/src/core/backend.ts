@@ -448,6 +448,7 @@ export interface BackendRecentJsonlImportRow {
 /** Memory + RecentMemory + RecentJsonl reads & narrow pre-write checks for `memory-planner`. */
 export interface MemoryBackendReader {
   getDocument(scope: DataScope, memoryId: string): Promise<BackendMemoryDocument | null>;
+  getDocumentContext?(scope: DataScope, memoryId: string): Promise<RequestContext | null>;
   listDocuments(
     scope: DataScope,
     filter: BackendMemorySearchFilter,
@@ -599,6 +600,7 @@ export interface MemoryBackendReader {
   listExpiredRecentMessageIds(
     now: number,
     limit: number,
+    scope?: DataScope,
   ): Promise<
     readonly { readonly scope: DataScope; readonly id: number; readonly windowId: string }[]
   >;
@@ -694,6 +696,12 @@ export interface StatsBackendReader {
     maxTotalBytes: number,
     maxEntries: number,
   ): Promise<readonly string[]>;
+  listPromptCaptureMetadata?(
+    scope: DataScope,
+    expiryCutoff: string,
+  ): Promise<
+    readonly { readonly id: string; readonly capturedAt: string; readonly bytes: number }[]
+  >;
 }
 
 export interface StorageBackendReader extends MaxSeqReader {

@@ -745,3 +745,55 @@ export async function resolveCanonicalPath(targetPath: string): Promise<string> 
     }
   }
 }
+
+/**
+ * Resolves `candidatePath` relative to `rootDir`, verifies it lies strictly inside `rootDir`
+ * (never equal to `rootDir`, no `..` traversal), and rejects any symlink component (including
+ * dangling symlinks) along the relative path inside `rootDir`.
+ */
+export async function resolveContainedLocalPath(
+  rootDir: string,
+  candidatePath: string,
+): Promise<string> {
+  if (!path.isAbsolute(rootDir)) {
+    throw new Error('Containment root directory must be absolute');
+  }
+  if (
+    typeof candidatePath !== 'string' ||
+    candidatePath.length === 0 ||
+    candidatePath.includes('\0')
+  ) {
+    throw new Error('storage_path_outside_instances_root');
+  }
+  const canonicalRoot = await resolveCanonicalPath(rootDir);
+  const resolvedCandidate = path.isAbsolute(candidatePath)
+    ? path.resolve(candidatePath)
+    : path.resolve(canonicalRoot, candidatePath);
+  const canonicalCandidate = await resolveCanonicalPath(resolvedCandidate);
+
+  const normalizedRoot = process.platform === 'win32' ? canonicalRoot.toLowerCase() : canonicalRoot;
+  const normalizedCandidate =
+    process.platform === 'win32' ? canonicalCandidate.toLowerCase() : canonicalCandidate;
+  const rel = path.relative(normalizedRoot, normalizedCandidate);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error('storage_path_outside_instances_root');
+  }
+
+  // Reject any symlink component inside canonicalRoot (including dangling symlinks that realpath skips).
+  const relativeFromRoot = path.relative(canonicalRoot, canonicalCandidate);
+  const segments = relativeFromRoot.split(path.sep).filter((segment) => segment.length > 0);
+  let cursor = canonicalRoot;
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    const statResult = await lstat(cursor).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+      throw error;
+    });
+    if (!statResult) break;
+    if (statResult.isSymbolicLink()) {
+      throw new Error('storage_path_symlink_not_allowed');
+    }
+  }
+
+  return canonicalCandidate;
+}

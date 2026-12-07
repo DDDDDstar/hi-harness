@@ -13,6 +13,7 @@ import {
   StreamLockManager,
   TopologyCoordinator,
   agentStreamKey,
+  createStorageRetirementManager,
   isPermanentPeerError,
   resolveStartupAction,
 } from '../dist/core/index.js';
@@ -1373,7 +1374,7 @@ describe('MultiWriteExecutor + HybridPeerQueue + TopologyCoordinator (E2)', () =
     });
   });
 
-  it('catches hung peers via applyTimeoutMs, counts hung time toward maxRetryWindowMs, and fences late settlements', async () => {
+  it('catches hung peers via applyTimeoutMs without concurrent retries, quarantines unsettled calls, and releases on settlement', async () => {
     const degraded = [];
     const resolvers = [];
     let attempts = 0;
@@ -1406,19 +1407,34 @@ describe('MultiWriteExecutor + HybridPeerQueue + TopologyCoordinator (E2)', () =
 
     assert.equal(drain.ok, false);
     assert.equal(drain.peers['p-hung'].status, 'degraded');
-    assert.ok(attempts >= 2, `expected retries after applyTimeoutMs, got ${attempts}`);
+    assert.equal(
+      attempts,
+      1,
+      `timed-out apply MUST NOT spawn concurrent retries (got ${attempts})`,
+    );
     assert.ok(
       elapsedMs < 1000,
-      `hung peer should degrade promptly within retry window (took ${elapsedMs}ms)`,
+      `hung peer should degrade promptly on timeout (took ${elapsedMs}ms)`,
     );
     assert.equal(degraded.length, 1);
-    assert.match(degraded[0].reason, /retry_window_exceeded/);
+    assert.match(degraded[0].reason, /peer_apply_timeout/);
     assert.equal(queue.hasPeer('p-hung'), false);
+    assert.equal(queue.isPeerQuarantined('p-hung'), true);
 
-    // Late settlement of all hung promises after degradation must NOT corrupt state or throw.
+    // Re-registering the quarantined peer while its timed-out call is still in flight MUST fail.
+    assert.throws(
+      () => queue.registerPeer(hungPeer),
+      (err) =>
+        err instanceof ApplicationError &&
+        err.code === 'unavailable' &&
+        /peer_apply_in_flight/.test(err.message),
+    );
+
+    // Late settlement of all hung promises after degradation releases quarantine without corrupting state.
     for (const resolve of resolvers) resolve();
     await sleep(20);
     assert.equal(queue.hasPeer('p-hung'), false);
+    assert.equal(queue.isPeerQuarantined('p-hung'), false);
 
     await queue.close();
   });
@@ -1851,5 +1867,264 @@ describe('MultiWriteExecutor + HybridPeerQueue + TopologyCoordinator (E2)', () =
     assert.equal(results[3].value.nested.v, 2);
     assert.equal((await readGateway.getRecord(scopeA, 'docs', 'doc-1')).value.nested.v, 1);
     assert.equal((await readGateway.getRecord(scopeA, 'docs', 'doc-2')).value.nested.v, 2);
+  });
+
+  it('serializes executeDueRetirements with switchPrimary via topology.runLifecycle and rejects duplicate cleanup while cleanupPending is true', async () => {
+    const primary = createMockBackend('p1');
+    let releaseClose;
+    const closeGate = new Promise((r) => {
+      releaseClose = r;
+    });
+    let closeStarted;
+    const closeStartedPromise = new Promise((r) => {
+      closeStarted = r;
+    });
+    const peerBase = createMockBackend('p2');
+    const peer = {
+      ...peerBase,
+      async close() {
+        closeStarted();
+        await closeGate;
+        await peerBase.close();
+      },
+    };
+
+    const nowMs = 1_700_000_000_000;
+    const topology = new TopologyCoordinator({
+      configRevision: 1,
+      primaryStorageId: 'p1',
+      instances: [
+        {
+          id: 'p1',
+          format: 'sqlite',
+          formatVersion: 2,
+          state: 'active',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'p2',
+          format: 'sqlite',
+          formatVersion: 2,
+          state: 'active',
+          owned: true,
+          retireAt: nowMs - 1000,
+          retainHours: 24,
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    topology.registerBackend(primary);
+    topology.registerBackend(peer);
+
+    const retirement = createStorageRetirementManager({ topology, nowMs: () => nowMs });
+
+    // Start executeDueRetirements and pause mid-detach (inside backend.close()).
+    const retirePromise = retirement.executeDueRetirements(nowMs);
+    await closeStartedPromise;
+
+    // Concurrent switchPrimary MUST wait behind topology.runLifecycle and then fail cleanly
+    // because p2 was detached and retired rather than promoting a detached backend!
+    const switchPromise = topology.switchPrimary('p2');
+    releaseClose();
+
+    const retired = await retirePromise;
+    assert.equal(retired.length, 1);
+    assert.equal(retired[0].state, 'retired');
+    await assert.rejects(switchPromise, /instance state is "retired"|target_backend_detached/);
+    assert.equal(topology.getPrimaryId(), 'p1');
+    assert.equal(topology.getBackend('p2'), undefined);
+
+    // If cleanupPending is already persisted as true, cleanupRetiredInstance MUST reject with conflict.
+    await topology.mutateLayout(null, (current) => ({
+      layout: {
+        ...current,
+        instances: current.instances.map((item) =>
+          item.id === 'p2' ? { ...item, cleanupPending: true, cleanupAt: nowMs - 1 } : item,
+        ),
+      },
+      result: undefined,
+    }));
+    await assert.rejects(
+      retirement.cleanupRetiredInstance('p2', { now: nowMs }),
+      (err) =>
+        err instanceof ApplicationError &&
+        err.code === 'conflict' &&
+        /already in progress/.test(err.message),
+    );
+  });
+
+  it('persists dirty marker BEFORE primary.writer.apply(), blocks Primary on dirty write failure, and keeps dirty on failed degrade persistence', async () => {
+    const events = [];
+    let failDirtyWrite = true;
+    const primary = createMockBackend('p1', {
+      async onApply() {
+        events.push('primary.apply');
+      },
+    });
+    const peer = createMockBackend('p2');
+    const topology = new TopologyCoordinator(makeLayout('p1', [{ id: 'p1' }, { id: 'p2' }]));
+    topology.registerBackend(primary);
+    topology.registerBackend(peer);
+
+    const peerQueue = new HybridPeerQueue({
+      dirtyClearDelayMs: 0,
+      onDirtyStateChange: async (dirty) => {
+        events.push(`dirty:${dirty}`);
+        if (dirty && failDirtyWrite) {
+          throw new Error('disk_full_dirty_marker');
+        }
+      },
+    });
+    peerQueue.registerPeer(peer);
+
+    const executor = new MultiWriteExecutor({
+      topology,
+      locks: new StreamLockManager(),
+      readGateway: new PrimaryReadGateway(() => topology.getPrimary().reader),
+      versionTracker: new InMemoryVersionTracker(true),
+      monotonicIds: new MonotonicIdAllocator(() => topology.getPrimary().reader),
+      peerQueue,
+    });
+
+    // When dirty marker write fails, Primary commit MUST NOT execute!
+    await assert.rejects(
+      executor.commit(makeRecordBatch('pre-dirty-fail', 'k-fail', 1, { v: 1 })),
+      /disk_full_dirty_marker/,
+    );
+    assert.deepEqual(events, ['dirty:true']);
+    assert.equal(primary.appliedBatches.length, 0);
+
+    // Once dirty marker succeeds, dirty:true MUST precede primary.apply.
+    failDirtyWrite = false;
+    events.length = 0;
+    await executor.commit(makeRecordBatch('pre-dirty-ok', 'k-ok', 1, { v: 2 }));
+    await executor.flushPeers({ timeoutMs: 2000 });
+    assert.equal(events[0], 'dirty:true');
+    assert.equal(events[1], 'primary.apply');
+
+    // If onPeerNeedsRebuild fails during peer degradation, dirty marker MUST NOT be cleared even on close().
+    const dirtyTransitions = [];
+    const failingDegradePeer = createMockBackend('p-fail', {
+      async onApply() {
+        throw new ApplicationError('invalid_request', 'permanent_boom');
+      },
+    });
+    const queue2 = new HybridPeerQueue({
+      dirtyClearDelayMs: 0,
+      onDirtyStateChange: (dirty) => {
+        dirtyTransitions.push(dirty);
+      },
+      onPeerNeedsRebuild: async () => {
+        throw new Error('db_json_write_failed');
+      },
+    });
+    queue2.registerPeer(failingDegradePeer);
+    await queue2.enqueue(makeRecordBatch('deg-1', 'k-deg', 1, { v: 1 }));
+    await queue2.drain({ timeoutMs: 2000 });
+    await queue2.close();
+    assert.deepEqual(
+      dirtyTransitions,
+      [true],
+      'dirty marker must remain set when degrade persistence fails',
+    );
+
+    await executor.close();
+  });
+
+  it('splits micro-batches on streamKey boundaries in both memory and spill modes', async () => {
+    await withTempDir(async (tmpDir) => {
+      const streamMain = agentStreamKey(scopeA, 'main');
+      const streamEvents = agentStreamKey(scopeA, 'events');
+      const seenBatches = [];
+      let releaseFirst;
+      const gate = new Promise((r) => {
+        releaseFirst = r;
+      });
+      let firstCall = true;
+      const batchPeer = createMockBackend('p-batch', {
+        supportsBatchApply: true,
+        async onApplyBatch(batches) {
+          if (firstCall) {
+            firstCall = false;
+            await gate;
+          }
+          seenBatches.push(batches.map((b) => ({ id: b.batchId, streamKey: b.streamKey })));
+        },
+      });
+
+      const queue = new HybridPeerQueue({
+        queueDir: path.join(tmpDir, '.queue'),
+        maxMemoryBytes: 600,
+        maxBatchCount: 16,
+      });
+      queue.registerPeer(batchPeer);
+
+      const makeStreamBatch = (id, streamKey, key, rev, payload = {}) => ({
+        batchId: id,
+        streamKey,
+        committedAt: '2026-12-05T04:00:00.000Z',
+        mutations: [
+          {
+            op: 'record.put',
+            scope: scopeA,
+            streamDomain: streamKey.endsWith(':events') ? 'events' : 'main',
+            collection: 'docs',
+            id: key,
+            revision: rev,
+            value: payload,
+          },
+        ],
+      });
+
+      // Enqueue alternating streams across memory and spill segments.
+      await queue.enqueue(makeStreamBatch('b1', streamMain, 'k1', 1, { pad: 'a'.repeat(180) }));
+      await queue.enqueue(makeStreamBatch('b2', streamMain, 'k2', 1, { pad: 'b'.repeat(180) }));
+      await queue.enqueue(makeStreamBatch('b3', streamEvents, 'k3', 1, { pad: 'c'.repeat(180) }));
+      await queue.enqueue(makeStreamBatch('b4', streamEvents, 'k4', 1, { pad: 'd'.repeat(180) }));
+      await queue.enqueue(makeStreamBatch('b5', streamMain, 'k5', 1, { pad: 'e'.repeat(180) }));
+
+      releaseFirst();
+      const drain = await queue.drain({ timeoutMs: 3000 });
+      assert.equal(drain.ok, true);
+      for (const group of seenBatches) {
+        const distinctStreams = new Set(group.map((entry) => entry.streamKey));
+        assert.equal(
+          distinctStreams.size,
+          1,
+          `applyBatch must never mix streams: ${JSON.stringify(group)}`,
+        );
+      }
+      assert.equal(
+        seenBatches
+          .flat()
+          .map((entry) => entry.id)
+          .join(','),
+        'b1,b2,b3,b4,b5',
+      );
+      await queue.close();
+    });
+  });
+
+  it('MonotonicIdAllocator preserves in-process floors across reset() so IDs never regress', async () => {
+    let dbMax = 10;
+    const allocator = new MonotonicIdAllocator({
+      async maxSeq() {
+        return dbMax;
+      },
+    });
+    assert.equal(await allocator.next('goal_progress'), 11);
+    assert.equal(await allocator.next('goal_progress'), 12);
+    assert.equal(allocator.peek('goal_progress'), 12);
+
+    // Simulate rollback/delete or primary switch where underlying maxSeq reports a lower number.
+    dbMax = 5;
+    allocator.reset();
+    assert.equal(allocator.peek('goal_progress'), undefined);
+    assert.equal(await allocator.next('goal_progress'), 13);
+
+    // If new primary has a HIGHER maxSeq, re-seeding advances to max(dbMax, floor).
+    dbMax = 40;
+    allocator.reset();
+    assert.equal(await allocator.next('goal_progress'), 41);
   });
 });

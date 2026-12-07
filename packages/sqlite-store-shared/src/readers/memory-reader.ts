@@ -314,7 +314,8 @@ const ALLOWED_CONVERSATION = `EXISTS (SELECT 1 FROM allowed WHERE ${ALLOWED_KEY}
 
 export interface MemoryDbSource {
   getDb(scope: DataScope): DatabaseSync | null;
-  listAllDbs(): readonly DatabaseSync[] | Promise<readonly DatabaseSync[]>;
+  listAllDbs?: () => readonly DatabaseSync[] | Promise<readonly DatabaseSync[]>;
+  forEachDb?: (visitor: (db: DatabaseSync) => void) => void | Promise<void>;
 }
 
 /**
@@ -332,6 +333,18 @@ export function createSqliteMemoryReader(
           getDb: () => dbOrSource,
           listAllDbs: () => [dbOrSource],
         };
+
+  const visitAllDbs = async (visitor: (db: DatabaseSync) => void): Promise<void> => {
+    if (source.forEachDb) {
+      await source.forEachDb(visitor);
+      return;
+    }
+    if (source.listAllDbs) {
+      for (const db of await source.listAllDbs()) {
+        visitor(db);
+      }
+    }
+  };
 
   function isGraphEnabledOnDb(
     db: DatabaseSync,
@@ -354,6 +367,17 @@ export function createSqliteMemoryReader(
         'SELECT * FROM memory_documents WHERE tenant=? AND account=? AND agent=? AND id=?',
       ).get(...scopeValues(scope), memoryId);
       return row ? documentFromRow(row) : null;
+    },
+
+    async getDocumentContext(scope: DataScope, memoryId: string): Promise<RequestContext | null> {
+      const db = source.getDb(scope);
+      if (!db) return null;
+      const row = prepareCached(
+        db,
+        'SELECT context FROM memory_documents WHERE tenant=? AND account=? AND agent=? AND id=?',
+      ).get(...scopeValues(scope), memoryId);
+      if (!row || row['context'] === null || row['context'] === undefined) return null;
+      return parse<RequestContext>(row['context']);
     },
 
     async listDocuments(
@@ -783,11 +807,11 @@ export function createSqliteMemoryReader(
           : '';
       const excludedJson = JSON.stringify(excludedAccounts);
       let best: BackendMemoryJobRow | null = null;
-      for (const db of await source.listAllDbs()) {
+      await visitAllDbs((db) => {
         const row = prepareCached(
           db,
           `SELECT j.* FROM memory_jobs j JOIN memory_documents d ON d.tenant=j.tenant AND d.account=j.account AND d.agent=j.agent AND d.id=j.memory_id
-             WHERE j.state='pending' AND j.kind=? AND j.profile=? AND d.status='active' AND d.revision=j.revision AND d.${kind}_profile=j.profile${graphFilter}
+             WHERE j.state='pending' AND j.kind=? AND j.profile=? AND d.status='active' AND d.document IS NOT NULL AND d.revision=j.revision AND d.${kind}_profile=j.profile${graphFilter}
                AND NOT EXISTS (SELECT 1 FROM json_each(?) excluded WHERE json_extract(excluded.value,'$.tenantId')=j.tenant AND json_extract(excluded.value,'$.accountId')=j.account)
              ORDER BY j.created_at,j.id LIMIT 1`,
         ).get(
@@ -796,7 +820,7 @@ export function createSqliteMemoryReader(
           ...(kind === 'graph' ? [Number(graphDefaultEnabled)] : []),
           excludedJson,
         );
-        if (!row) continue;
+        if (!row) return;
         const candidate = jobFromRow(row);
         if (
           !best ||
@@ -805,16 +829,16 @@ export function createSqliteMemoryReader(
         ) {
           best = candidate;
         }
-      }
+      });
       return best;
     },
 
     async listProcessingJobs(): Promise<readonly BackendMemoryJobRow[]> {
       const result: BackendMemoryJobRow[] = [];
-      for (const db of await source.listAllDbs()) {
+      await visitAllDbs((db) => {
         const rows = prepareCached(db, "SELECT * FROM memory_jobs WHERE state='processing'").all();
         for (const row of rows) result.push(jobFromRow(row));
-      }
+      });
       return result;
     },
 
@@ -855,7 +879,7 @@ export function createSqliteMemoryReader(
            JOIN memory_chunks c ON c.tenant=j.tenant AND c.account=j.account AND c.agent=j.agent
              AND c.memory_id=j.memory_id AND c.revision=j.revision
            WHERE j.tenant=? AND j.account=? AND j.agent=? AND j.profile=? AND j.kind='graph'
-             AND j.state='pending' AND d.status='active' AND d.graph_profile=j.profile
+             AND j.state='pending' AND d.status='active' AND d.document IS NOT NULL AND d.graph_profile=j.profile
              AND json_extract(j.context,'$.principalId')=?
              AND json_extract(j.context,'$.delegationRef') IS ?
              AND json_extract(d.document,'$.goalId') IS json_extract(?,'$.goalId')
@@ -896,7 +920,7 @@ export function createSqliteMemoryReader(
         readonly graphNotRequested: boolean;
         readonly context: RequestContext;
       }[] = [];
-      for (const db of await source.listAllDbs()) {
+      await visitAllDbs((db) => {
         const rows = prepareCached(
           db,
           `SELECT tenant, account, agent, id, revision, graph_reason, context
@@ -917,7 +941,7 @@ export function createSqliteMemoryReader(
             context: parse<RequestContext>(row['context']),
           });
         }
-      }
+      });
       return results;
     },
 
@@ -1093,17 +1117,38 @@ export function createSqliteMemoryReader(
     async listExpiredRecentMessageIds(
       now: number,
       limit: number,
+      targetScope?: DataScope,
     ): Promise<
       readonly { readonly scope: DataScope; readonly id: number; readonly windowId: string }[]
     > {
       if (limit <= 0) return [];
+      if (targetScope) {
+        const db = source.getDb(targetScope);
+        if (!db) return [];
+        const rows = prepareCached(
+          db,
+          `SELECT tenant, account, agent, id, window_id
+             FROM memory_recent_messages
+             WHERE tenant=? AND account=? AND agent=? AND expires_at<=?
+             ORDER BY expires_at, id LIMIT ?`,
+        ).all(...scopeValues(targetScope), now, limit);
+        return rows.map((row) => ({
+          scope: {
+            tenantId: String(row['tenant']),
+            accountId: String(row['account']),
+            agentId: String(row['agent']),
+          },
+          id: Number(row['id']),
+          windowId: row['window_id'] === null ? '' : String(row['window_id']),
+        }));
+      }
       const candidates: {
         readonly scope: DataScope;
         readonly id: number;
         readonly windowId: string;
         readonly expiresAt: number;
       }[] = [];
-      for (const db of await source.listAllDbs()) {
+      await visitAllDbs((db) => {
         const rows = prepareCached(
           db,
           `SELECT tenant, account, agent, id, window_id, expires_at
@@ -1122,7 +1167,7 @@ export function createSqliteMemoryReader(
             expiresAt: Number(row['expires_at']),
           });
         }
-      }
+      });
       candidates.sort((a, b) =>
         a.expiresAt !== b.expiresAt ? a.expiresAt - b.expiresAt : a.id - b.id,
       );
