@@ -1587,7 +1587,6 @@ export class HybridPeerQueue {
         settled = true;
         resolve('timed_out');
       }, remainingMs);
-      timer.unref?.();
       promise.then(
         () => {
           if (settled) return;
@@ -1706,7 +1705,6 @@ export class HybridPeerQueue {
           timer = setTimeout(() => {
             finish({ status: 'timed_out', cursor: peer.cursor });
           }, remainingMs);
-          timer.unref?.();
 
           this.wakePeer(peer);
           check();

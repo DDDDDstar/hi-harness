@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { ApplicationError } from '@hh/contracts';
 import {
   HybridPeerQueue,
@@ -2126,5 +2128,96 @@ describe('MultiWriteExecutor + HybridPeerQueue + TopologyCoordinator (E2)', () =
     dbMax = 40;
     allocator.reset();
     assert.equal(await allocator.next('goal_progress'), 41);
+  });
+
+  it('keeps the Node event loop alive across awaited drain() and bounded close() when peer retry timers are unrefd', () => {
+    const coreModuleUrl = pathToFileURL(
+      path.resolve(import.meta.dirname, '../dist/core/index.js'),
+    ).href;
+    const script = `
+      import assert from 'node:assert/strict';
+      import { HybridPeerQueue } from ${JSON.stringify(coreModuleUrl)};
+
+      let attempts = 0;
+      const peer = {
+        id: 'p-transient',
+        driver: 'mock',
+        isRemote: false,
+        capabilities: { supportsBatchApply: false },
+        writer: {
+          async apply() {
+            attempts += 1;
+            if (attempts === 1) {
+              throw new Error('SQLITE_BUSY: database is locked');
+            }
+          },
+        },
+        async close() {},
+        async health() { return { ok: true }; },
+      };
+
+      const queue = new HybridPeerQueue({
+        initialRetryDelayMs: 40,
+        maxRetryDelayMs: 40,
+        maxRetryWindowMs: 2000,
+      });
+      queue.registerPeer(peer);
+      await queue.enqueue({
+        batchId: 'b-keepalive-1',
+        streamKey: 'tenant-1:acct-1:agent-a:main',
+        committedAt: '2026-12-08T00:00:00.000Z',
+        mutations: [
+          {
+            op: 'record.put',
+            scope: { tenantId: 'tenant-1', accountId: 'acct-1', agentId: 'agent-a' },
+            streamDomain: 'main',
+            collection: 'docs',
+            id: 'k1',
+            revision: 1,
+            value: { ok: true },
+          },
+        ],
+      });
+
+      const drain = await queue.drain({ timeoutMs: 2000 });
+      assert.equal(drain.ok, true);
+      assert.equal(drain.peers['p-transient'].status, 'drained');
+      assert.equal(attempts, 2);
+
+      // Also verify waitWithDeadline() inside close({ quarantineWaitTimeoutMs }) keeps event loop alive.
+      const hungQueue = new HybridPeerQueue({
+        applyTimeoutMs: 25,
+        maxRetryWindowMs: 200,
+      });
+      hungQueue.registerPeer({
+        id: 'p-hung',
+        driver: 'mock',
+        isRemote: false,
+        capabilities: { supportsBatchApply: false },
+        writer: {
+          apply() {
+            return new Promise(() => {});
+          },
+        },
+        async close() {},
+        async health() { return { ok: true }; },
+      });
+      await hungQueue.enqueue({
+        batchId: 'b-keepalive-2',
+        streamKey: 'tenant-1:acct-1:agent-a:main',
+        committedAt: '2026-12-08T00:00:00.000Z',
+        mutations: [],
+      });
+      const hungDrain = await hungQueue.drain({ timeoutMs: 1000 });
+      assert.equal(hungDrain.peers['p-hung'].status, 'degraded');
+      await hungQueue.close({ quarantineWaitTimeoutMs: 30 });
+      await queue.close();
+      process.stdout.write('KEEPALIVE_OK');
+    `;
+    const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      timeout: 15000,
+    });
+    assert.equal(stdout, 'KEEPALIVE_OK');
   });
 });
