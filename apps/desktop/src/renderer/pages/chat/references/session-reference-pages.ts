@@ -75,6 +75,10 @@ export interface ReferencePage {
   failure?: ReferenceFailure;
 }
 
+function needsRuntimeSettings(failure: ReferenceFailure) {
+  return failure === 'harness_cli_missing' || failure === 'harness_startup_failed';
+}
+
 export function referenceMenuState(
   pages: readonly ReferencePage[],
   pendingSources: readonly string[],
@@ -82,9 +86,18 @@ export function referenceMenuState(
   const failures = [
     ...new Set(pages.map((page) => page.failure).filter((value) => value !== undefined)),
   ];
-  const needsSetup =
-    failures.includes('harness_cli_missing') || failures.includes('harness_startup_failed');
-  const usable = pages.some((page) => !page.failure && !pendingSources.includes(page.source.id));
+  const needsSetup = failures.some(needsRuntimeSettings);
+  const usable = pages.some(({ source, failure }) => {
+    if (pendingSources.includes(source.id)) return false;
+    if (!failure) return true;
+    // Project libraries query a separate endpoint from the menu's flat session list.
+    return (
+      source.hasProjects &&
+      !needsRuntimeSettings(failure) &&
+      failure !== 'not_connected' &&
+      failure !== 'forbidden'
+    );
+  });
   const action = usable ? 'more' : needsSetup ? 'settings' : undefined;
   const busy = pages.some((page) => pendingSources.includes(page.source.id));
   return { action, busy, failures, needsSetup } as const;

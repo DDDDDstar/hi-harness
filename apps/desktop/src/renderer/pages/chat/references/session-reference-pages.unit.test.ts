@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createReferenceSessionReader,
   loadReferencePages,
+  loadReferenceLibrary,
   referenceGroups,
   referenceMenuState,
 } from './session-reference-pages.js';
@@ -71,7 +72,7 @@ test('warmed first pages deduplicate opening, expire and never cross identity or
   assert.equal(calls, 6, 'expired history is refreshed');
 });
 
-test('More chats requires a successful source, including a successful empty page', async () => {
+test('flat sources offer More chats after a successful page, including an empty page', async () => {
   const pages = await loadReferencePages(sources, '', async ({ sourceId }) => {
     if (sourceId === 'codex') throw Error('harness_cli_missing');
     return { items: [] };
@@ -84,4 +85,20 @@ test('More chats requires a successful source, including a successful empty page
   });
   assert.deepEqual(referenceMenuState(denied, []).failures, ['forbidden']);
   assert.equal(referenceMenuState(denied, []).action, undefined);
+});
+
+test('a failed menu query leaves an independent project library reachable', async () => {
+  const source = { id: 'project-search', label: 'Projects', hasProjects: true };
+  const read = async () => {
+    throw Error('not_found');
+  };
+  const pages = await loadReferencePages([source], '', read);
+  const library = await loadReferenceLibrary([source], '', read, async () => [
+    {
+      project: { id: 'work', name: 'Work' },
+      items: [{ id: 'session', title: 'Available in project' }],
+    },
+  ]);
+  assert.equal(library.sections[0]?.items[0]?.id, 'session');
+  assert.equal(referenceMenuState(pages, []).action, 'more');
 });

@@ -42,6 +42,12 @@ test('Codex references distinguish a missing CLI from a failed reader startup an
     return { status: response.status, body: await response.json() };
   }
   try {
+    // The inference entry point shares CLI discovery with references.
+    await assert.rejects(host.checkInference(context, 'codex'), (error) => {
+      assert.equal(error.message, 'harness_cli_missing');
+      assert.equal(error.code, undefined);
+      return true;
+    });
     const missing = { status: 503, body: { error: 'harness_cli_missing' } };
     assert.deepEqual(await list(), missing);
     entry = { command: process.execPath, args: ['-e', 'process.exit(1)', '--'] };

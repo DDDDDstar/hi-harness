@@ -74,10 +74,11 @@ function configureRuntimeProfile(
   async function entry(
     kind: 'pi' | 'codex',
     native: { command?: string; commandArgs?: readonly string[] },
+    missingCliError = (): Error => new Error('harness_cli_missing'),
   ) {
     if (!options.harnessInstallations || (native.command && native.command !== kind)) return {};
     const selected = await options.harnessInstallations.discover(kind);
-    if (!selected) throw new ApplicationError('harness_cli_missing', 'harness_cli_missing');
+    if (!selected) throw missingCliError();
     const commandArgs = [...selected.args, ...(native.commandArgs ?? [])];
     if (
       kind === 'codex' &&
@@ -114,7 +115,15 @@ function configureRuntimeProfile(
             iconUrl: '/source-codex.png',
             open: async () => {
               const native = referenceCodexOptions(configured);
-              const selected = await entry('codex', native);
+              const selected = await entry(
+                'codex',
+                native,
+                () =>
+                  new ApplicationError(
+                    'harness_cli_missing',
+                    'No usable Codex installation was found',
+                  ),
+              );
               let reader: Harness | undefined;
               try {
                 reader = createHarness('codex', {
