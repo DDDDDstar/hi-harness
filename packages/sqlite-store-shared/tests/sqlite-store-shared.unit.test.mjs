@@ -321,6 +321,8 @@ describe('@hh/sqlite-store-shared', () => {
           value: {
             principalId: 'user-1',
             fingerprint: 'fp-1',
+            direct: false,
+            deliveries: [{ channelId: 'conversation', state: 'written', messageId: 'message-1' }],
             origin: { runId: 'run-1', conversationId: 'conv-1' },
             mergedInto: null,
             status: 'written',
@@ -337,6 +339,8 @@ describe('@hh/sqlite-store-shared', () => {
           value: {
             principalId: 'user-1',
             fingerprint: 'fp-2',
+            direct: false,
+            deliveries: [{ channelId: 'conversation', state: 'written', messageId: 'message-1' }],
             origin: { runId: 'run-2', conversationId: 'conv-1' },
             mergedInto: 'out-1',
             status: 'accepted',
@@ -357,6 +361,10 @@ describe('@hh/sqlite-store-shared', () => {
         assert.deepEqual(await tx.outputIds('user-1', { kind: 'history', item: 'goal:g-1' }), [
           'out-1',
         ]);
+        assert.deepEqual(await tx.outputMessageRefs('user-1', ['message-1', 'missing']), [
+          { messageId: 'message-1', requestId: 'out-1' },
+        ]);
+        assert.deepEqual(await tx.outputMessageRefs('other', ['message-1']), []);
         assert.deepEqual(await tx.outputIds('user-1', { kind: 'attention' }), ['out-1']);
         assert.deepEqual(await tx.outputIds('user-1', { kind: 'resume', after: '' }), ['out-1']);
         assert.deepEqual(

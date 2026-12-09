@@ -65,6 +65,8 @@ private final class CompanionSpeechPanel: NSPanel {
     @Published var showNotificationPreviews = false
     @Published var mutedUntil: Date?
     @Published private(set) var speech: CompanionSpeech?
+    @Published private(set) var feedbackPending: String?
+    @Published private(set) var feedbackError: String?
     @Published private(set) var speechBelowPet = false
     let pets: DesktopPets
     var onManagePets: (() -> Void)?
@@ -194,6 +196,7 @@ private final class CompanionSpeechPanel: NSPanel {
     func close() {
         isClosed = true
         dismissSpeech(); speechPanel?.close(); speechPanel = nil
+        feedbackPending = nil; feedbackError = nil
         budgetTask?.cancel(); budgetTask = nil
         generation = UUID(); refreshTask?.cancel(); reconnectTask?.cancel(); resultTask?.cancel(); pendingResults = []; sync.close()
         refreshTask = nil; reconnectTask = nil; resultTask = nil
@@ -230,6 +233,7 @@ private final class CompanionSpeechPanel: NSPanel {
     func resetIdentity() {
         guard !isClosed else { return }
         dismissSpeech()
+        feedbackPending = nil; feedbackError = nil
         budgetTask?.cancel(); budgetTask = nil
         generation = UUID(); refreshTask?.cancel(); reconnectTask?.cancel(); resultTask?.cancel(); pendingResults = []; sync.close()
         refreshTask = nil; reconnectTask = nil; resultTask = nil; socketOpen = false; cursor = nil; retry = 0
@@ -700,7 +704,7 @@ private final class CompanionSpeechPanel: NSPanel {
     }
     private func positionSpeech() {
         guard let pet, let bubble = speechPanel, let speech else { return }
-        bubble.setContentSize(NSSize(width: 248, height: speech.items.count > 1 ? 116 : 148))
+        bubble.setContentSize(NSSize(width: 248, height: speech.height))
         let frame = (pet.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         speechBelowPet = pet.frame.maxY + bubble.frame.height + 8 > frame.maxY - 12
         let x = min(max(pet.frame.midX - bubble.frame.width + 48, frame.minX + 12), frame.maxX - bubble.frame.width - 12)
@@ -716,6 +720,30 @@ private final class CompanionSpeechPanel: NSPanel {
         speechTask = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: 12_000_000_000) } catch { return }
             self?.dismissSpeech()
+        }
+    }
+    func sendSpeechFeedback(_ kind: String, requestId: String) async {
+        guard let item = speech?.feedbackItem, item.outputFeedbackRequestId == requestId,
+              feedbackPending == nil, item.outputFeedback?.kind != kind,
+              ["useful", "less_like_this"].contains(kind),
+              requestId.range(of: #"^[a-zA-Z0-9_-]+$"#, options: .regularExpression) != nil,
+              let accounts else { return }
+        let current = generation
+        feedbackError = nil; feedbackPending = requestId
+        defer { if generation == current { feedbackPending = nil } }
+        do {
+            let reply = try await accounts.request("/v1/outputs/\(requestId)/feedback", post: true, body: ["kind": kind]) as? [String: Any]
+            guard generation == current else { return }
+            guard reply?["requestId"] as? String == requestId, reply?["kind"] as? String == kind else {
+                throw BridgeError(code: "invalid_response")
+            }
+            if let index = allItems.firstIndex(where: { $0.outputFeedbackRequestId == requestId }) {
+                allItems[index].outputFeedback = CompanionOutputFeedback(kind: kind)
+                items = ledger.visible(allItems)
+                speech = speech?.retaining(allItems, seen: ledger.seen)
+            }
+        } catch {
+            if generation == current { feedbackError = requestId }
         }
     }
     func openSpeech() {

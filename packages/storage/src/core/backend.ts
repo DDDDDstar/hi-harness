@@ -48,6 +48,7 @@ import type {
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
   OutputIndexQuery,
+  OutputMessageRef,
   ScheduleTiming,
   StoredAccount,
   StoredRecord,
@@ -138,6 +139,11 @@ export interface RecordBackendReader {
     except: string,
   ): Promise<string[]>;
   outputIds(scope: RecordScope, principal: string, query: OutputIndexQuery): Promise<string[]>;
+  outputMessageRefs?(
+    scope: RecordScope,
+    principal: string,
+    messageIds: readonly string[],
+  ): Promise<OutputMessageRef[]>;
   activeFollowups<T = JsonValue>(
     scope: RecordScope,
     principal: string,

@@ -2193,3 +2193,41 @@ test('pre-existing SQLite v2 pa-main.sqlite without AUTOINCREMENT progress prese
     await rm(rootDir, { recursive: true, force: true });
   }
 });
+
+test('an existing PA restores its written message index on its first feedback lookup', async () => {
+  const rootDir = await createTempDir('hh-sqlite-output-messages-');
+  let backend;
+  try {
+    backend = await createSqliteV2Backend({ id: 'feedback', rootDir });
+    const db = await backend.layout.ensureAgentFile(PA1, 'main');
+    db.exec('DROP INDEX IF EXISTS records_output_written_message');
+    const row = {
+      principalId: PRINCIPAL_ID,
+      direct: false,
+      origin: { conversationId: 'main' },
+      input: { content: { type: 'text' } },
+      deliveries: [{ channelId: 'conversation', state: 'written', messageId: 'old-message' }],
+    };
+    db.prepare(
+      "INSERT INTO records(tenant,account,agent,collection,id,revision,value) VALUES (?,?,?,'output-requests','old-request',1,?)",
+    ).run(PA1.tenantId, PA1.accountId, PA1.agentId, JSON.stringify(row));
+    await backend.close();
+    backend = await createSqliteV2Backend({ id: 'feedback', rootDir });
+    assert.deepEqual(
+      await backend.reader.records.outputMessageRefs(PA1, PRINCIPAL_ID, ['old-message']),
+      [{ messageId: 'old-message', requestId: 'old-request' }],
+    );
+    const main = backend.layout.getReadOnlyDb(PA1, 'main');
+    assert.ok(
+      main.prepare("SELECT 1 FROM sqlite_schema WHERE name='records_output_written_message'").get(),
+    );
+    assert.deepEqual(
+      await backend.reader.records.outputMessageRefs(PA_GHOST, PRINCIPAL_ID, ['old-message']),
+      [],
+    );
+    assert.equal(await pathExists(backend.layout.agentDbPath(PA_GHOST, 'main')), false);
+  } finally {
+    await backend?.close();
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});

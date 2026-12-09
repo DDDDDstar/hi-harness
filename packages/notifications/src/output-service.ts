@@ -5,6 +5,8 @@ import {
   dataScopeKey,
   type RequestContext,
   type OutputInput,
+  type OutputFeedback,
+  outputFeedbackMessageId,
   type OutputGateEvent,
   type OutputGateObserver,
   type OutputReviewCategory,
@@ -22,18 +24,21 @@ import {
   type ToolOrigin,
   type JsonValue,
 } from '@hh/contracts';
+import {
+  feedbackFor,
+  recentFeedback,
+  setFeedback,
+  storedFeedback,
+  type FeedbackOutput,
+} from './output-feedback.js';
 import type { StorageService, StorageTransaction, OutputIndexQuery } from '@hh/storage';
 
-interface Record extends OutputResult {
+interface Record extends FeedbackOutput {
   callId: string;
   mergedVersion?: number;
-  principalId: string;
-  origin: ToolOrigin;
-  input: OutputInput;
   createdAt: string;
   independentActions?: true;
   fingerprint: string;
-  direct: boolean;
   lastDeliverableDecision?: 'inapp' | 'digest' | 'now';
   evidenceVersion: string;
   sourceKey?: string;
@@ -92,6 +97,7 @@ export interface OutputDependencies {
       candidate: OutputInput;
       facts: JsonValue;
       previous: (OutputInput & { messageId: string; factVersion: string; sourceKey?: string })[];
+      recentFeedback: OutputFeedback[];
       messages: OutputMessage[];
       device?: OutputPresence;
       expand(refs: string[]): Promise<OutputMessage[]>;
@@ -168,6 +174,7 @@ function result(record: Record): OutputResult {
     independentActions: _independentActions,
     fingerprint: _f,
     direct: _d,
+    goalId: _goalId,
     notifiedVersion: _n,
     reservedAt: _r,
 
@@ -370,7 +377,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         reviewSource: 'context_unavailable',
       };
     const item = r.input.itemRef;
-    const previous = await tx(ctx, async (t) => {
+    const history = await tx(ctx, async (t) => {
       const scoped = await indexed(t, ctx, {
         kind: 'history',
         item: item ? `${item.type}:${item.id}` : 'conversation:' + r.origin.conversationId,
@@ -381,7 +388,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
               .filter((x) => x.origin.conversationId === r.origin.conversationId)
               .slice(0, 5)
           : [];
-      return [...new Map([...scoped, ...related].map((x) => [x.requestId, x])).values()]
+      const previous = [...new Map([...scoped, ...related].map((x) => [x.requestId, x])).values()]
         .filter((x) => x.requestId !== r.requestId)
         .flatMap((x) => {
           const delivery = x.deliveries.find(
@@ -400,7 +407,9 @@ export function createOutputService(deps: OutputDependencies): OutputService {
             },
           ];
         });
+      return { previous, recentFeedback: await recentFeedback(t, ctx.principalId, now()) };
     });
+    const { previous } = history;
     async function expand(refs: string[]) {
       const allowed = refs.filter((id) => latest.stamp.messageRefs.includes(id));
       if (!allowed.length || refs.length > 2 || allowed.length !== refs.length)
@@ -431,7 +440,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
             facts: facts.sourceFact
               ? { item: facts.evidence, source: facts.sourceFact }
               : facts.evidence,
-            previous,
+            ...history,
             messages: latest.messages,
             ...(latest.stamp.device ? { device: latest.stamp.device } : {}),
             signal: controller.signal,
@@ -1479,6 +1488,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
           callId: call.callId,
           input,
           direct: facts.direct,
+          ...(facts.goalId && { goalId: facts.goalId }),
           evidenceVersion: hash(facts.evidence),
           ...(facts.obligationKey ? { obligationKey: facts.obligationKey } : {}),
           fingerprint,
@@ -1534,6 +1544,66 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     async get(context, id) {
       const record = await read(context, id);
       return { ...result(record), candidate: record.input };
+    },
+    async setFeedback(context, id, input) {
+      const output = await read(context, id);
+      const trigger = output.origin.trigger;
+      let sourceGoalId: string | undefined;
+      if (
+        outputFeedbackMessageId(output) &&
+        !output.goalId &&
+        output.input.itemRef?.type !== 'goal' &&
+        trigger?.kind === 'session' &&
+        trigger.conversationId !== output.origin.conversationId &&
+        !(await tx(context, (t) => storedFeedback(t, context.principalId, id)))
+      ) {
+        try {
+          sourceGoalId = (
+            await deps.describe(context, {
+              ...output.origin,
+              conversationId: trigger.conversationId,
+            })
+          ).goalId;
+        } catch (error) {
+          if (!(error instanceof ApplicationError && error.code === 'not_found')) throw error;
+        }
+      }
+      const feedback = await tx(context, (t) =>
+        setFeedback(t, context.principalId, output, input, now, sourceGoalId),
+      );
+      // The mark can be committed before an invalidation fails. An exact retry refreshes views too.
+      await deps.changed(context, output.origin);
+      return feedback;
+    },
+    recentFeedback: (context) => tx(context, (t) => recentFeedback(t, context.principalId, now())),
+    async feedbackForMessages(context, ids) {
+      if (!ids.length) return {};
+      return tx(context, async (t) => {
+        // Backends without receipt lookup can still identify messages in their bounded attention window.
+        const wanted = new Set(ids);
+        const refs = t.outputMessageRefs
+          ? await t.outputMessageRefs(context.principalId, [...wanted])
+          : (await indexed(t, context, { kind: 'attention' })).flatMap((r) => {
+              const messageId = outputFeedbackMessageId(r);
+              return messageId && wanted.has(messageId)
+                ? [{ messageId, requestId: r.requestId }]
+                : [];
+            });
+        const selections = await feedbackFor(
+          t,
+          context.principalId,
+          refs.map((r) => r.requestId),
+        );
+        return Object.fromEntries(
+          refs.map(({ messageId, requestId }) => [
+            messageId,
+            {
+              outputFeedbackRequestId: requestId,
+              ...(selections[requestId] && { outputFeedback: selections[requestId] }),
+            },
+          ]),
+        );
+      });
     },
     async settings(context, update) {
       if (update?.reviewModel) {
@@ -1631,7 +1701,11 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       return value;
     },
     async attention(context, snapshot) {
-      const records = await tx(context, (t) => indexed(t, context, { kind: 'attention' }));
+      const { records, feedback } = await tx(context, async (t) => {
+        const records = await indexed(t, context, { kind: 'attention' });
+        const ids = records.filter(outputFeedbackMessageId).map((r) => r.requestId);
+        return { records, feedback: await feedbackFor(t, context.principalId, ids) };
+      });
       const items = [];
       const descriptions = new Map<string, Awaited<ReturnType<typeof deps.describe>>>();
       for (const r of records.reverse()) {
@@ -1680,6 +1754,10 @@ export function createOutputService(deps: OutputDependencies): OutputService {
           requiresAction: false,
           systemNotification: pending,
           outputRequestId: r.requestId,
+          ...(outputFeedbackMessageId(r) === messageId && {
+            outputFeedbackRequestId: r.requestId,
+            ...(feedback[r.requestId] && { outputFeedback: feedback[r.requestId] }),
+          }),
           outputChannels: pending
             ? ['companion_bubble', 'desktop_notification']
             : bubble

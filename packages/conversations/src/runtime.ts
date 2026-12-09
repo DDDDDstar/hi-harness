@@ -1545,6 +1545,16 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     let nativeWindow: ChatSnapshot['nativeWindow'];
     let localHistoryWindow =
       (!conversation.historySession && conversation.purpose !== 'history') || nativePage?.localOnly;
+    if (options.outputFeedbackForMessages) {
+      const delivered = messages.filter((message) => message.source?.kind === 'speak');
+      if (delivered.length) {
+        const feedback = await options.outputFeedbackForMessages(
+          context,
+          delivered.map((message) => message.id),
+        );
+        for (const message of delivered) Object.assign(message, feedback[message.id]);
+      }
+    }
     let title = conversation.title;
     if (conversation.historySession && !nativePage?.localOnly) {
       const remote =
@@ -1648,7 +1658,10 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           // trusted display body; a locally submitted user message without a match is in local[].
           return matched ? [{ ...matched, createdAt }] : [];
         }
-        if (matched && (matched.quote || displayOverrides.has(matched.id)))
+        if (
+          matched &&
+          (matched.quote || matched.outputFeedbackRequestId || displayOverrides.has(matched.id))
+        )
           return [{ ...matched, createdAt }];
         return [
           {

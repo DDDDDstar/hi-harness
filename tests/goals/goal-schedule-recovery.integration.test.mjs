@@ -5,12 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createConversationService } from '../../packages/conversations/dist/index.js';
+import { createDebugExecution } from '../../packages/conversations/dist/debug.js';
+import { compileConversationContext } from '../../packages/context/dist/index.js';
 import { createSchedulerService } from '../../packages/scheduler/dist/index.js';
 import { createGoalToolService } from '../../packages/tools/dist/index.js';
 import { createGoalDefaultSchedules } from '../../apps/runtime-service/dist/bootstrap/goals/goal-default-schedules.js';
 import {
   createDefaultSchedules,
   needsLegacyReviewExcerpts,
+  withCommunicationReviewFeedback,
 } from '../../apps/runtime-service/dist/bootstrap/schedules/default-schedules.js';
 import { createScheduledConversationRouting } from '../../apps/runtime-service/dist/bootstrap/events/event-processing.js';
 
@@ -38,6 +41,7 @@ async function fixture(t, hooks = {}) {
       storage,
       runtimeProfileId: 'test',
       authorizeDispatch: async () => {},
+      ...hooks.queue?.(storage),
     });
     scheduler = createSchedulerService({
       storage,
@@ -138,6 +142,78 @@ test('restart and ordinary edits neither resurrect deleted plans nor overwrite u
   await f.defaults.created(context, goal.goalId);
   assert.equal((await f.schedules(goal.goalId)).items.length, 2);
   assert.deepEqual(await f.scheduler.get(context, custom.scheduleId), custom);
+});
+
+test('only the installed Main chat review receives explicit feedback available at its scheduled time', async (t) => {
+  const results = new Map();
+  let feedback = [];
+  const f = await fixture(t, {
+    queue(storage) {
+      const execution = createDebugExecution(storage, 0);
+      return {
+        pollIntervalMs: 10,
+        context: withCommunicationReviewFeedback(
+          storage,
+          async (ctx) => {
+            assert.deepEqual(ctx.scope, context.scope);
+            assert.equal(ctx.principalId, context.principalId);
+            return feedback;
+          },
+          { compile: compileConversationContext },
+        ),
+        execution: {
+          ...execution,
+          async submit(ctx, request) {
+            results.set(request.trigger.sourceId, request.context.instruction);
+            return execution.submit(ctx, request);
+          },
+        },
+      };
+    },
+  });
+  await createDefaultSchedules({
+    storage: f.storage,
+    scheduler: f.scheduler,
+    conversations: f.conversations,
+  })(context, false, true);
+  const main = await f.conversations.main(context);
+  const plans = (await f.scheduler.list(context, { state: 'all', limit: 100 })).items;
+  const review = plans.find((plan) => plan.instruction.startsWith('Daily chat review'));
+  const planned = Date.parse(review.nextFireAt);
+  const copy = await f.scheduler.create(context, {
+    operationId: 'copy',
+    source: review.source,
+    rule: { kind: 'once', at: review.nextFireAt },
+    target: review.target,
+    timezone: review.timezone,
+    sessionPolicy: 'fresh',
+    instruction: review.instruction,
+  });
+  const evidence = {
+    kind: 'less_like_this',
+    reason: 'Only send the release check when something changes.',
+    requestId: 'output-123',
+    messageId: 'message-123',
+    conversationId: main.conversationId,
+    goalId: 'friday-release',
+    source: { kind: 'session', sourceId: 'release-conversation' },
+    summary: 'No change in release readiness.',
+    updatedAt: new Date(planned - 1000).toISOString(),
+  };
+  feedback = [
+    { ...evidence, reason: 'Later response', updatedAt: new Date(planned + 1000).toISOString() },
+    evidence,
+  ];
+  f.at(planned);
+  await f.scheduler.processDue(context);
+  const originalKey = `schedule:${review.scheduleId}:${review.nextFireAt}`;
+  const copyKey = `schedule:${copy.scheduleId}:${copy.nextFireAt}`;
+  await t.waitFor(() => assert.ok(results.has(originalKey) && results.has(copyKey)));
+  const original = results.get(originalKey);
+  assert.ok(original.includes(JSON.stringify(evidence)));
+  assert.doesNotMatch(original, /Later response/);
+  assert.doesNotMatch(results.get(copyKey), /output-123/);
+  assert.ok(f.deliveries.every((d) => !d.text.includes('output-123')));
 });
 
 test('built-in schedules follow the display language and preserve the live schedule and user edits', async (t) => {

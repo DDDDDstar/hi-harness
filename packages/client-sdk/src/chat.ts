@@ -253,6 +253,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       closed = true;
       for (const subscription of subscriptions) subscription.close();
     },
+    setOutputFeedback: (id: string, input: import('@hh/contracts').OutputFeedbackInput) =>
+      request<import('@hh/contracts').OutputFeedback>(
+        '/v1/outputs/' + encodeURIComponent(id) + '/feedback',
+        'POST',
+        input,
+      ),
     outputReviewModels: () =>
       request<import('@hh/contracts').OutputReviewModelCatalog>('/v1/outputs/review-models'),
     outputSettings: () => request<import('@hh/contracts').OutputSettings>('/v1/outputs/settings'),

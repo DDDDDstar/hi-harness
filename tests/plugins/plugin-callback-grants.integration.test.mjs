@@ -115,3 +115,67 @@ test('disabling drains existing callbacks, aborts the activation and revokes old
     1,
   );
 });
+
+test('chat feedback on written but desktop-deferred messages respects output read hooks', async (t) => {
+  const reads = [];
+  const f = await fixture(t, [
+    registration(
+      'filter-output',
+      ['storage:intercept'],
+      async (plugin) => {
+        plugin.storage.intercept({
+          collections: ['output-requests'],
+          afterRead({ id, record }) {
+            reads.push(id);
+            if (id === 'hidden') return null;
+            if (id === 'reassigned') return { ...record.value, principalId: 'another' };
+            if (id === 'rewritten')
+              return {
+                ...record.value,
+                deliveries: [
+                  { channelId: 'conversation', state: 'written', messageId: 'm-visible' },
+                ],
+              };
+            if (id === 'direct') return { ...record.value, direct: true };
+            return record.value;
+          },
+        });
+      },
+      { storageCollections: ['output-requests'] },
+    ),
+  ]);
+  await f.storage.transaction(alice, async (tx) => {
+    for (const id of ['visible', 'hidden', 'reassigned', 'rewritten', 'direct', 'unrelated']) {
+      await tx.put('output-requests', {
+        id,
+        expectedRevision: null,
+        value: {
+          principalId: alice.principalId,
+          requestId: id,
+          input: { content: { type: 'text', text: 'Reminder' } },
+          origin: { conversationId: 'main' },
+          direct: false,
+          status: 'deferred',
+          deliveries: [{ channelId: 'conversation', state: 'written', messageId: 'm-' + id }],
+        },
+      });
+    }
+  });
+  await f.host.enable(alice, 'filter-output');
+  const { createOutputService } = await import('../../packages/notifications/dist/index.js');
+  const service = createOutputService({ storage: f.hooked });
+  t.after(() => service.close());
+  assert.deepEqual(
+    await service.feedbackForMessages(alice, [
+      'm-visible',
+      'm-hidden',
+      'm-reassigned',
+      'm-rewritten',
+      'm-direct',
+    ]),
+    {
+      'm-visible': { outputFeedbackRequestId: 'visible' },
+    },
+  );
+  assert.deepEqual(reads.sort(), ['direct', 'hidden', 'reassigned', 'rewritten', 'visible']);
+});

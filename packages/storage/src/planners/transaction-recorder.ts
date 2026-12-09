@@ -995,6 +995,17 @@ export class TransactionRecorder implements StorageService {
             except,
           );
         },
+        ...(this.readGateway.reader.records.outputMessageRefs && {
+          outputMessageRefs: (principal: string, messageIds: readonly string[]) => {
+            check();
+            recordStreamReadVersion('output-requests');
+            return this.readGateway.reader.records.outputMessageRefs!(
+              recordScope,
+              principal,
+              messageIds,
+            );
+          },
+        }),
         outputIds: (principal, query) => {
           check();
           recordStreamReadVersion('output-requests');

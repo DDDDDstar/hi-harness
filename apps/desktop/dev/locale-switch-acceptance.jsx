@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { client, runtimeConnection } from '../src/renderer/host/chat-client.js';
 import { saveDesktopLanguage, useDesktopLanguage } from '../src/renderer/i18n/locale.js';
 import { DesktopToastLayer } from '../src/renderer/ui/result-toast.js';
+import { OutputFeedbackChatFixture, verifyChatFeedback } from './output-feedback-acceptance.jsx';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page.js';
 import { SkillsPanel } from '../src/renderer/pages/skills/skills.js';
 import { HarnessSettingsPanel } from '../src/renderer/pages/harnesses/harness-settings.js';
@@ -123,7 +124,9 @@ function App() {
       >
         {language === 'en' ? '简体中文' : 'English'}
       </button>
-      {screen === 'tasks' ? (
+      {screen === 'chat' ? (
+        <OutputFeedbackChatFixture />
+      ) : screen === 'tasks' ? (
         <ItemsPage
           agentName="hi bot"
           goals={[]}
@@ -258,6 +261,7 @@ async function verifyToast(fail, en, zh) {
 }
 
 async function verify() {
+  if (screen === 'chat') return verifyChatFeedback({ waitFor, changeLanguage, assert });
   await waitFor(() =>
     screen === 'tasks'
       ? item('button', mode === 'empty' ? '需我处理' : '用户写的任务')

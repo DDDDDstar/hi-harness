@@ -427,3 +427,95 @@ for (const [shutdown, persisted] of [
     },
   );
 }
+
+test('feedback on a Goal update in Main follows its delivery through the desktop API and subsequent review', async (t) => {
+  const { createUnifiedOutput } = await import(
+    '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js'
+  );
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const runtimes = fakeRuntimes();
+  const reviews = [];
+  runtimes.nativeInferenceModels = async () => [];
+  runtimes.complete = async (_context, _profile, { prompt }) => {
+    reviews.push(prompt);
+    return JSON.stringify({ decision: 'inapp', category: 'needs_attention', reason: 'new result' });
+  };
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes,
+    runtimeProfileId: 'codex',
+    outputFeedbackForMessages: (ctx, ids) => outputs.feedbackForMessages(ctx, ids),
+  });
+  const outputs = createUnifiedOutput({
+    storage,
+    runtimes,
+    conversations: bundle.conversations,
+    scheduler: () => undefined,
+  });
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: bundle.conversations,
+      services: { conversations: bundle.chat, runtimes },
+      outputs,
+      authenticate: async (token) => {
+        if (token !== 'owner') throw Error('Invalid authentication');
+        return owner;
+      },
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(async () => {
+    await gateway.close();
+    await outputs.close();
+    await bundle.close();
+    await storage.close();
+  });
+  const desktop = createChatClient({
+    async request(path, method, body) {
+      const response = await fetch(gateway.url + path, {
+        method,
+        headers: { authorization: 'Bearer owner', 'content-type': 'application/json' },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      return response.json();
+    },
+  });
+  const { conversationId } = await bundle.chat.main(owner, 'codex');
+  const goal = await bundle.conversations.goal(owner, { goalId: 'release', title: 'Release' });
+  const trigger = {
+    kind: 'session',
+    conversationId: goal.conversationId,
+    summary: 'Goal progress',
+    runId: 'goal-run',
+  };
+  async function surface(text, runId) {
+    const result = await outputs.request(
+      owner,
+      { reason: 'update', content: { type: 'text', text } },
+      { origin: { conversationId, runId, trigger }, callId: 'update' },
+    );
+    await eventually(() => outputs.isIdle());
+    return result.requestId;
+  }
+  const requestId = await surface('Routine release progress', 'first');
+  const find = async () =>
+    (await desktop.get(conversationId)).messages.find((m) => m.text === 'Routine release progress');
+  const row = await find();
+  assert.equal(row.outputFeedbackRequestId, requestId);
+  assert.equal(row.outputFeedback, undefined);
+  const input = { kind: 'less_like_this', reason: 'Only flag release blockers' };
+  await assert.rejects(
+    desktop.setOutputFeedback(requestId, { ...input, goalId: 'another' }),
+    /HTTP 400/,
+  );
+  const signal = await desktop.setOutputFeedback(requestId, input);
+  assert.equal(signal.goalId, goal.goalId);
+  assert.equal(signal.messageId, row.id);
+  assert.deepEqual((await find()).outputFeedback, input);
+  await surface('A release blocker needs a decision', 'second');
+  assert.ok(reviews.at(-1).includes('Only flag release blockers'));
+  assert.ok(reviews.at(-1).includes(requestId));
+  assert.deepEqual((await outputs.settings(owner)).mutedItems, []);
+});

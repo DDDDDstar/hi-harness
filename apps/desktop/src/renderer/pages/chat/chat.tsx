@@ -105,6 +105,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { SettingsDetailContext, Drawer, Icon, IconButton } from '../../ui/components.js';
 import { PetAvatar as Avatar, chatPetAction } from '../pets/pet-avatar.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
+import { OutputFeedbackControls } from './messages/output-feedback.js';
 import { MessageMarkdown } from './messages/message-markdown.js';
 import { SchedulesPanel } from '../schedules/schedules.js';
 import { Tabs } from '@heroui/react/tabs';
@@ -3180,6 +3181,13 @@ export function ChatView({
                         ))}
                   </QuotableMessage>
                 </div>
+              )}
+              {message.outputFeedbackRequestId && (
+                <OutputFeedbackControls
+                  key={message.outputFeedbackRequestId}
+                  requestId={message.outputFeedbackRequestId}
+                  feedback={message.outputFeedback}
+                />
               )}
               {message.role === 'user' && queryHints(message.id)}
               {message.userInputReply && (

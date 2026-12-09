@@ -1,4 +1,4 @@
-import { WIKI_VISIBLE } from '../schema.js';
+import { WIKI_VISIBLE, OUTPUT_MESSAGE_FILTER, OUTPUT_MESSAGE_ID } from '../schema.js';
 import { prepareCached } from '../stmt-cache.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import {
@@ -43,6 +43,7 @@ export interface SqliteRecordsReaderOptions {
 }
 
 export interface SqliteRecordsReader extends RecordBackendReader {
+  outputMessageRefs: NonNullable<RecordBackendReader['outputMessageRefs']>;
   canReuse(scope: RecordScope, collection: string, id: string, revision: number): Promise<boolean>;
 }
 
@@ -838,6 +839,21 @@ export function createSqliteRecordsReader(
         .map((row) => String(row['reserved']));
     },
 
+    async outputMessageRefs(scope, principal, ids) {
+      if (!ids.length) return [];
+      const db = resolveDb(scope, 'main');
+      if (!db) return [];
+      const rows = prepareCached(
+        db,
+        `SELECT id, ${OUTPUT_MESSAGE_ID} AS messageId FROM ${table} INDEXED BY records_output_written_message
+         WHERE ${OWNER} AND json_extract(value,'$.principalId')=? AND ${OUTPUT_MESSAGE_FILTER}
+         AND ${OUTPUT_MESSAGE_ID} IN (SELECT value FROM json_each(?))`,
+      ).all(...scopeTuple(scope), principal, JSON.stringify(ids));
+      return rows.map((row) => ({
+        requestId: String(row['id']),
+        messageId: String(row['messageId']),
+      }));
+    },
     async outputIds(scope: RecordScope, principal: string, query): Promise<string[]> {
       const db = resolveDb(scope, 'main');
       if (!db) return [];

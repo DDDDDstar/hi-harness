@@ -285,7 +285,18 @@ export const WIKI_INDEX_STATEMENTS = [
     WHERE ${WIKI_VISIBLE};`,
 ];
 
+// The first delivery is the canonical conversation receipt; desktop attempts follow it.
+export const OUTPUT_MESSAGE_ID = "json_extract(value,'$.deliveries[0].messageId')";
+export const OUTPUT_MESSAGE_FILTER = `collection='output-requests' AND json_extract(value,'$.mergedInto') IS NULL
+  AND json_extract(value,'$.direct')=0 AND json_extract(value,'$.input.content.type')='text'
+  AND json_extract(value,'$.deliveries[0].channelId')='conversation'
+  AND json_extract(value,'$.deliveries[0].state')='written' AND ${OUTPUT_MESSAGE_ID} IS NOT NULL`;
+export const OUTPUT_MESSAGE_INDEX_SQL = `CREATE INDEX IF NOT EXISTS records_output_written_message
+  ON records(tenant,account,agent,json_extract(value,'$.principalId'),${OUTPUT_MESSAGE_ID},id)
+  WHERE ${OUTPUT_MESSAGE_FILTER};`;
+
 export const PA_MAIN_INDEX_STATEMENTS: readonly string[] = [
+  OUTPUT_MESSAGE_INDEX_SQL,
   'CREATE INDEX IF NOT EXISTS output_duplicate ON output_index(tenant,account,agent,principal,fingerprint,run) WHERE merged IS NULL;',
   'CREATE INDEX IF NOT EXISTS output_resume ON output_index(tenant,account,agent,principal,id) WHERE outstanding=1;',
   'CREATE INDEX IF NOT EXISTS output_children ON output_index(tenant,account,agent,principal,merged) WHERE merged IS NOT NULL;',

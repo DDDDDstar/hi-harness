@@ -15,7 +15,7 @@ const chrome =
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     : 'google-chrome');
 
-test('desktop Tasks, Runtime, and Skills resolve product copy in the active app language', async (t) => {
+test('desktop chat feedback, Tasks, Runtime, and Skills support switching the app language', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'hh-locale-switch-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await build({
@@ -39,6 +39,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
 </script><script type="module" src="check.js"></script>`,
   );
   for (const [screen, mode] of [
+    ['chat', 'feedback'],
     ['tasks', 'empty'],
     ['tasks', 'data'],
     ['tasks', 'toast'],

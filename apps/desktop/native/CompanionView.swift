@@ -100,6 +100,15 @@ struct CompanionSpeechView: View {
                     if let detail = speech.body(previews: model.showNotificationPreviews) {
                         Text(detail).font(.system(size: 11)).foregroundStyle(companionMuted).lineSpacing(2).lineLimit(2)
                     }
+                    if let item = speech.feedbackItem, let requestId = item.outputFeedbackRequestId {
+                        HStack(spacing: 12) {
+                            feedbackButton(DesktopLanguage.text("有用", "Useful"), kind: "useful", item: item, requestId: requestId)
+                            feedbackButton(DesktopLanguage.text("少推这类内容", "Less like this"), kind: "less_like_this", item: item, requestId: requestId)
+                        }
+                        if model.feedbackError == requestId {
+                            Text(DesktopLanguage.text("未能保存，请重试。", "Couldn’t save. Try again.")).font(.caption2).foregroundStyle(.red)
+                        }
+                    }
                     Button { model.openSpeech() } label: {
                         HStack(spacing: 5) {
                             Text(DesktopLanguage.text("去看看", "View"))
@@ -115,13 +124,28 @@ struct CompanionSpeechView: View {
             }
             .foregroundStyle(companionInk)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .frame(width: 248, height: speech.items.count > 1 ? 116 : 148)
+            .frame(width: 248, height: speech.height)
             .preferredColorScheme(.light)
             .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
             .onHover { model.speechHover($0) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(DesktopLanguage.text("\(model.agentName) 的桌宠提醒", "Pet reminder from \(model.agentName)"))
         }
+    }
+    private func feedbackButton(_ label: String, kind: String, item: CompanionItem, requestId: String) -> some View {
+        let selected = item.outputFeedback?.kind == kind
+        return Button {
+            Task { await model.sendSpeechFeedback(kind, requestId: requestId) }
+        } label: {
+            HStack(spacing: 3) {
+                if selected { Image(systemName: "checkmark") }
+                Text(label)
+            }.font(.system(size: 11, weight: .medium))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(selected ? companionBlue : companionInk)
+        .disabled(model.feedbackPending != nil)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func tail(up: Bool) -> some View {
         Image(systemName: up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")

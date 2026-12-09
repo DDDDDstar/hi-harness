@@ -31,3 +31,9 @@ The response is a `Goal`. Retain its `goalId` for goal queries and its `revision
 3. Read `GET /v1/goals/{goalId}/progress` and match `subject.id` to the goal. The Updates view projects those records into display entries, including the goal title when available.
 
 For an executable example of the last two steps, see `tests/goals/goal-execution-progress.e2e.test.mjs`. It uses a controlled model response. The record definitions are in `packages/contracts/src/goal.ts` and `task.ts`; the client calls are in `packages/client-sdk/src/chat.ts`.
+
+## Follow feedback on a proactive update
+
+When Friday release posts a proactive update in Main, the user can select **Useful** or **Less like this** and optionally add a short reason. An update shown in a pet bubble can receive feedback on the same output. The client SDK’s `setOutputFeedback` posts the choice to `POST /v1/outputs/{requestId}/feedback`. For example, send `{"kind":"less_like_this","reason":"Tell me when a release check changes."}` for a repeated status report.
+
+The service associates the latest choice with the output request, delivered message, conversation, source and any identified Goal. The output reviewer considers up to 20 recent choices from the past 30 days when judging similar updates. Older choices remain saved on their messages. Main’s built-in **Daily chat review** also receives recent feedback for the same principal, account and assistant, up to the scheduled time. Its playbook checks the message and reason within the review window. Silence and dismissing a bubble carry no preference. A choice on one report leaves the Goal’s notification settings intact.

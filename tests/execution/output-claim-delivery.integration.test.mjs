@@ -754,3 +754,241 @@ test('reconcile a real conversation write by its stable key', async (t) => {
     await conversations.close();
   }
 });
+
+test('feedback binds the written message and supplies the latest preference to future reviews', async (t) => {
+  const f = await fixture(t);
+  const resolve = f.deps.resolve;
+  f.deps.resolve = async (...args) => ({ ...(await resolve(...args)), goalId: 'goal-1' });
+  const submitted = 'Important deadline. '.repeat(30);
+  const output = await settled(f.service, (await f.request(submitted)).requestId);
+  const { messageId } = output.deliveries[0];
+  assert.deepEqual(await f.service.feedbackForMessages(context, [messageId, 'missing']), {
+    [messageId]: { outputFeedbackRequestId: output.requestId },
+  });
+  const attention = await f.service.attention(context, { items: [] });
+  assert.equal(
+    attention.items.find((x) => x.messageId === messageId).outputFeedbackRequestId,
+    output.requestId,
+  );
+  const save = () =>
+    f.service.setFeedback(context, output.requestId, {
+      kind: 'useful',
+      reason: '  deadline  ',
+    });
+  const [first, retry] = await Promise.all([save(), save()]);
+  assert.deepEqual(retry, first);
+  for (const invalid of [
+    { kind: 'mute' },
+    { kind: 'less_like_this', reason: 'X'.repeat(241) },
+    { kind: 'useful', conversationId: 'spoofed' },
+  ]) {
+    await assert.rejects(f.service.setFeedback(context, output.requestId, invalid), {
+      code: 'invalid_request',
+    });
+  }
+  assert.deepEqual(first, {
+    kind: 'useful',
+    reason: 'deadline',
+    requestId: output.requestId,
+    messageId,
+    conversationId: 'main',
+    goalId: 'goal-1',
+    source: { kind: 'event', sourceId: 'e' },
+    itemRef: { type: 'task', id: 't1' },
+    summary: submitted.slice(0, 240),
+    updatedAt: f.state.time.toISOString(),
+  });
+  f.state.time = new Date(+f.state.time + 60000);
+  const restarted = f.create();
+  assert.deepEqual(
+    await restarted.setFeedback(context, output.requestId, { kind: 'useful', reason: 'deadline' }),
+    first,
+  );
+  const latest = await restarted.setFeedback(context, output.requestId, { kind: 'less_like_this' });
+  assert.equal(latest.updatedAt, f.state.time.toISOString());
+  assert.equal(latest.reason, undefined);
+  assert.deepEqual(
+    await restarted.feedbackForMessages(context, [messageId, 'missing', messageId]),
+    {
+      [messageId]: {
+        outputFeedbackRequestId: output.requestId,
+        outputFeedback: { kind: 'less_like_this' },
+      },
+    },
+  );
+  assert.deepEqual(
+    (await f.service.attention(context, { items: [] })).items.find((x) => x.messageId === messageId)
+      .outputFeedback,
+    { kind: 'less_like_this' },
+  );
+  assert.deepEqual(await f.service.recentFeedback(context), [latest]);
+  assert.deepEqual(await f.service.get(context, output.requestId), output);
+  assert.deepEqual((await f.service.settings(context)).mutedItems, []);
+  let reviewed;
+  f.deps.review = async (_ctx, input) => {
+    reviewed = input.recentFeedback;
+    return { decision: 'inapp', reason: 'new development' };
+  };
+  await settled(f.service, (await f.request('New development', 'next')).requestId);
+  assert.deepEqual(reviewed, [latest]);
+  for (const other of [
+    { ...context, principalId: 'other' },
+    ...['agentId', 'accountId', 'tenantId'].map((field) => ({
+      ...context,
+      scope: { ...context.scope, [field]: 'other' },
+    })),
+  ]) {
+    assert.deepEqual(await restarted.recentFeedback(other), []);
+    assert.deepEqual(await restarted.feedbackForMessages(other, [messageId]), {});
+    await assert.rejects(restarted.setFeedback(other, output.requestId, { kind: 'useful' }), {
+      code: 'not_found',
+    });
+  }
+});
+
+test('only a written proactive conversation text accepts feedback', async (t) => {
+  const f = await fixture(t);
+  const direct = await f.request('Direct reply', 'direct', {
+    ...origin,
+    trigger: { kind: 'human', messageId: 'user-1' },
+  });
+  assert.deepEqual(
+    await f.service.feedbackForMessages(context, [direct.deliveries[0].messageId]),
+    {},
+  );
+  const projection = await f.service.attention(context, { items: [] });
+  assert.equal(
+    projection.items.find((x) => x.outputRequestId === direct.requestId)?.outputFeedbackRequestId,
+    undefined,
+  );
+  await assert.rejects(f.service.setFeedback(context, direct.requestId, { kind: 'useful' }), {
+    code: 'invalid_request',
+  });
+  f.service.register({
+    declaration: {
+      ...builtinOutputDeclarations[0],
+      channelId: 'external',
+      purposes: ['authorized_external'],
+    },
+    authorize: async () => true,
+    deliver: async () => ({ state: 'written', messageId: 'external-1' }),
+  });
+  const external = await f.service.request(
+    context,
+    { content: { type: 'external', channelId: 'external', data: 'hello' } },
+    { origin, callId: 'external' },
+  );
+  await assert.rejects(f.service.setFeedback(context, external.requestId, { kind: 'useful' }), {
+    code: 'invalid_request',
+  });
+  f.state.decision = 'suppress';
+  const suppressed = await settled(
+    f.service,
+    (await f.request('Low priority', 'suppressed')).requestId,
+  );
+  assert.equal(suppressed.status, 'suppressed');
+  await assert.rejects(
+    f.service.setFeedback(context, suppressed.requestId, { kind: 'less_like_this' }),
+    { code: 'invalid_request' },
+  );
+  assert.deepEqual(await f.service.recentFeedback(context), []);
+});
+
+test('recent feedback is bounded and editing an older output brings it back into review', async (t) => {
+  const f = await fixture(t);
+  f.state.decision = 'inapp';
+  const ids = [];
+  for (let i = 0; i < 21; i++) {
+    f.state.time = new Date(+f.state.time + 1000);
+    const output = await settled(f.service, (await f.request('Item ' + i, 'call-' + i)).requestId);
+    await f.service.setFeedback(context, output.requestId, { kind: 'useful' });
+    ids.push(output.requestId);
+  }
+  const recent = () =>
+    f.service.recentFeedback(context).then((rows) => rows.map((r) => r.requestId));
+  assert.deepEqual(await recent(), ids.slice(1).reverse());
+  const firstMessage = (await f.service.get(context, ids[0])).deliveries[0].messageId;
+  assert.deepEqual(await f.service.feedbackForMessages(context, [firstMessage]), {
+    [firstMessage]: { outputFeedbackRequestId: ids[0], outputFeedback: { kind: 'useful' } },
+  });
+  await f.service.setFeedback(context, ids[0], { kind: 'useful' });
+  assert.deepEqual(await recent(), ids.slice(1).reverse());
+  await f.service.setFeedback(context, ids[0], { kind: 'less_like_this' });
+  assert.deepEqual(await recent(), [ids[0], ...ids.slice(2).reverse()]);
+});
+
+test('feedback on a main report keeps its source Goal even if the source conversation later disappears', async (t) => {
+  const f = await fixture(t);
+  f.state.decision = 'inapp';
+  const source = {
+    ...origin,
+    trigger: { kind: 'session', conversationId: 'goal-chat', runId: 'goal-run', summary: 'report' },
+  };
+  const output = await settled(f.service, (await f.request('Report', 'report', source)).requestId);
+  f.deps.describe = async (_ctx, origin) => {
+    assert.equal(origin.conversationId, 'goal-chat');
+    return { title: 'Goal', goalId: 'goal-2' };
+  };
+  const first = await f.service.setFeedback(context, output.requestId, { kind: 'useful' });
+  assert.deepEqual(first.source, { kind: 'session', sourceId: 'goal-chat', runId: 'goal-run' });
+  assert.equal(first.goalId, 'goal-2');
+  const { ApplicationError } = await import('../../packages/contracts/dist/index.js');
+  f.deps.describe = async () => {
+    throw new ApplicationError('not_found', 'Conversation removed');
+  };
+  const updated = await f.service.setFeedback(context, output.requestId, {
+    kind: 'less_like_this',
+  });
+  assert.equal(updated.goalId, 'goal-2');
+  const another = await settled(
+    f.service,
+    (await f.request('New report', 'new-report', source)).requestId,
+  );
+  const orphan = await f.service.setFeedback(context, another.requestId, { kind: 'useful' });
+  assert.deepEqual(orphan.source, first.source);
+  assert.equal(orphan.goalId, undefined);
+});
+
+test('a feedback mark ages out of review after 30 days and remains selected in chat history', async (t) => {
+  const f = await fixture(t);
+  const output = await settled(f.service, (await f.request()).requestId);
+  const mark = await f.service.setFeedback(context, output.requestId, { kind: 'useful' });
+  f.state.time = new Date(+f.state.time + 30 * 86400000);
+  assert.deepEqual(await f.service.recentFeedback(context), [mark]);
+  f.state.time = new Date(+f.state.time + 1);
+  assert.deepEqual(await f.service.recentFeedback(context), []);
+  assert.deepEqual(await f.service.feedbackForMessages(context, [mark.messageId]), {
+    [mark.messageId]: {
+      outputFeedbackRequestId: output.requestId,
+      outputFeedback: { kind: 'useful' },
+    },
+  });
+});
+
+test('retrying a saved mark recovers a failed client refresh and retains the original timestamp', async (t) => {
+  const f = await fixture(t);
+  const output = await settled(f.service, (await f.request()).requestId);
+  const markedAt = f.state.time.toISOString();
+  const peer = f.create();
+  const refreshed = [];
+  let offline = true;
+  f.deps.changed = async () => {
+    if (offline) throw Error('client sync unavailable');
+    refreshed.push(await peer.feedbackForMessages(context, [output.deliveries[0].messageId]));
+  };
+  const save = () => f.service.setFeedback(context, output.requestId, { kind: 'useful' });
+  await assert.rejects(save(), /client sync unavailable/);
+  f.state.time = new Date(+f.state.time + 60000);
+  offline = false;
+  const saved = await save();
+  assert.equal(saved.updatedAt, markedAt);
+  assert.deepEqual(await f.service.recentFeedback(context), [saved]);
+  assert.deepEqual(refreshed, [
+    {
+      [saved.messageId]: {
+        outputFeedbackRequestId: output.requestId,
+        outputFeedback: { kind: 'useful' },
+      },
+    },
+  ]);
+});

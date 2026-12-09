@@ -12,6 +12,8 @@ import {
   ChannelError,
   dataScopeKey,
   type ConversationRunDetail,
+  type OutputFeedbackSubject,
+  outputFeedbackMessageId,
   type DiagnosticRange,
   type JsonValue,
   type Page,
@@ -1024,6 +1026,24 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
                     outputReservations: (principal, since, except) =>
                       tx.outputReservations(principal, since, except),
                     outputIds: (principal, query) => tx.outputIds(principal, query),
+                    ...(tx.outputMessageRefs && {
+                      async outputMessageRefs(principal, ids) {
+                        const refs = await tx.outputMessageRefs!(principal, ids);
+                        if (!refs.length || !hasReadHook('output-requests')) return refs;
+                        const candidates = new Map(refs.map((r) => [r.requestId, r.messageId]));
+                        const rows = await wrapped.getMany<OutputFeedbackSubject>(
+                          'output-requests',
+                          [...candidates.keys()],
+                        );
+                        return rows.flatMap(({ id, value }) => {
+                          if (value?.principalId !== principal || value.requestId !== id) return [];
+                          const messageId = outputFeedbackMessageId(value);
+                          return messageId && candidates.get(id) === messageId
+                            ? [{ requestId: id, messageId }]
+                            : [];
+                        });
+                      },
+                    }),
                     lastConversationMessageSeq: (id) => tx.lastConversationMessageSeq(id),
                     async *diagnosticRows<T>(
                       collection: DiagnosticCollection,

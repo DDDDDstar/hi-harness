@@ -5,8 +5,15 @@ import {
   type DisplayLanguage,
 } from './default-schedule-text.js';
 import { randomUUID } from 'node:crypto';
-import { ApplicationError, hostTimezone, dataScopeKey, type RequestContext } from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
+import {
+  ApplicationError,
+  hostTimezone,
+  dataScopeKey,
+  type OutputFeedback,
+  type OutputService,
+  type RequestContext,
+} from '@hh/contracts';
+import type { ConversationContextPort, ConversationService } from '@hh/conversations';
 import type { CreateScheduleInput, SchedulerService } from '@hh/scheduler';
 import type { StorageService } from '@hh/storage';
 
@@ -28,6 +35,16 @@ export async function defaultScheduleIds(storage: StorageService, context: Reque
   }));
 }
 
+async function communicationReviewId(
+  storage: Pick<StorageService, 'transaction'>,
+  context: RequestContext,
+) {
+  const record = await storage.transaction(context, (tx) =>
+    tx.get<DefaultSchedule>(collection, recordId(context, 'communicationReview')),
+  );
+  return record?.value.scheduleId;
+}
+
 export async function needsLegacyReviewExcerpts(
   storage: Pick<StorageService, 'transaction'>,
   context: RequestContext,
@@ -35,10 +52,7 @@ export async function needsLegacyReviewExcerpts(
   instruction: string,
   conversationId: string,
 ) {
-  const record = await storage.transaction(context, (tx) =>
-    tx.get<DefaultSchedule>(collection, recordId(context, 'communicationReview')),
-  );
-  if (record?.value.scheduleId !== scheduleId) return false;
+  if ((await communicationReviewId(storage, context)) !== scheduleId) return false;
   // Older customized plans can still depend on the host-provided excerpts.
   for (const locale of ['en', 'zh-CN'] as const)
     if (
@@ -46,6 +60,44 @@ export async function needsLegacyReviewExcerpts(
     )
       return false;
   return true;
+}
+
+/** Add scoped evidence to this review's compiled input without changing its durable delivery. */
+export function withCommunicationReviewFeedback(
+  storage: Pick<StorageService, 'transaction'>,
+  recentFeedback: OutputService['recentFeedback'],
+  compiler: ConversationContextPort,
+): ConversationContextPort {
+  return {
+    ...compiler,
+    async compile(context, input) {
+      const origin = input.runTrigger;
+      let proactiveFeedback: OutputFeedback[] = [];
+      if (
+        input.background &&
+        (input.conversation.purpose ?? 'main') === 'main' &&
+        origin?.kind === 'platform' &&
+        origin.sourceId.startsWith('schedule:')
+      ) {
+        const id = await communicationReviewId(storage, context);
+        const prefix = `schedule:${id}:`;
+        if (id && origin.sourceId.startsWith(prefix)) {
+          const plannedAt = Date.parse(origin.sourceId.slice(prefix.length));
+          proactiveFeedback = (await recentFeedback(context)).filter(
+            (record) => Date.parse(record.updatedAt) <= plannedAt,
+          );
+        }
+      }
+      if (!proactiveFeedback.length) return compiler.compile(context, input);
+      const evidence = JSON.stringify({ proactiveFeedback }).replaceAll('<', '\\u003c');
+      const trigger = { ...input.trigger, text: `${input.trigger.text}\n\n${evidence}` };
+      return compiler.compile(context, {
+        ...input,
+        trigger,
+        messages: input.messages.map((m) => (m.messageId === trigger.messageId ? trigger : m)),
+      });
+    },
+  };
 }
 
 /** Startup policy owns two ordinary schedules; Scheduler remains unaware of their purpose. */

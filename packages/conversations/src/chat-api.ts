@@ -142,6 +142,7 @@ export interface ConversationQuery {
 }
 
 export interface RuntimeConversationOptions {
+  outputFeedbackForMessages?: import('@hh/contracts').OutputService['feedbackForMessages'];
   messageExtension?(sourceRef: string): import('@hh/contracts').ChatMessage['extension'];
   /** Host routes the final reply-repair fallback through the registered output channel. */
   deliverReplyFallback?(

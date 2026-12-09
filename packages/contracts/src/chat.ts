@@ -34,6 +34,9 @@ export interface ChatExtensionProjection {
 }
 /** 聊天页可展示的消息；由 Run 记录按 trigger 与 origin 规则派生。 */
 export interface ChatMessage {
+  /** Present on a delivered proactive text update. */
+  outputFeedbackRequestId?: string;
+  outputFeedback?: import('./output.js').OutputFeedbackInput;
   extension?: { pluginId: string; data: import('./common.js').JsonValue };
   id: string;
   /** Identifies the submitting client's message while it is reconciled with the chat history. */

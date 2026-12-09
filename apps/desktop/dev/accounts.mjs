@@ -397,7 +397,10 @@ export function desktopAccounts(
               ['/v1/model-usage/operations', '/v1/model-usage/prompt-settings'].includes(target)) ||
             (request.method === 'GET' &&
               /^\/v1\/model-usage\/(?:prompt-settings|prompts\/[a-f0-9-]{36})$/.test(target));
+          const outputFeedbackRoute =
+            request.method === 'POST' && /^\/v1\/outputs\/[a-f0-9]{64}\/feedback$/.test(target);
           if (
+            !outputFeedbackRoute &&
             !goalDraftRoute &&
             !tasksRoute &&
             !skillsRoute &&

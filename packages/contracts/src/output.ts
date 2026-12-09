@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { JsonValue, RequestContext } from './common.js';
+import type { RunTrigger } from './chat.js';
 import type { ToolOrigin } from './tool.js';
 import type { AttentionSnapshot } from './attention.js';
 
@@ -49,6 +50,21 @@ export interface OutputInput {
   changeSummary?: string;
   evidenceRefs?: string[];
   latestUsefulAt?: string;
+}
+export const OutputFeedbackInputSchema = z.strictObject({
+  kind: z.enum(['useful', 'less_like_this']),
+  reason: z.string().trim().max(240).optional(),
+});
+export type OutputFeedbackInput = z.infer<typeof OutputFeedbackInputSchema>;
+export interface OutputFeedback extends OutputFeedbackInput {
+  requestId: string;
+  messageId: string;
+  conversationId: string;
+  goalId?: string;
+  source: { kind: RunTrigger['kind'] | 'unknown'; sourceId?: string; runId?: string };
+  itemRef?: NonNullable<OutputInput['itemRef']>;
+  summary: string;
+  updatedAt: string;
 }
 export type OutputDecision = 'direct' | 'inapp' | 'digest' | 'now' | 'suppress';
 export const OutputPresenceSchema = z.strictObject({
@@ -126,6 +142,23 @@ export interface OutputResult {
   /** Actual adapter result, never a claimed delivery from the reviewing model. */
   output?: JsonValue;
 }
+/** Ledger fields needed to identify the user-visible message a reaction belongs to. */
+export interface OutputFeedbackSubject
+  extends Pick<OutputResult, 'requestId' | 'deliveries' | 'mergedInto'> {
+  principalId: string;
+  direct: boolean;
+  input: OutputInput;
+}
+
+export function outputFeedbackMessageId(output: OutputFeedbackSubject): string | undefined {
+  if (output.direct !== false || output.mergedInto || output.input?.content?.type !== 'text')
+    return;
+  const delivery = output.deliveries?.[0];
+  return delivery?.channelId === 'conversation' && delivery.state === 'written'
+    ? delivery.messageId
+    : undefined;
+}
+
 /** Content-free analytics for one output request. Versions refer to the scoped output ledger. */
 export const outputReviewCategories = [
   'duplicate',
@@ -251,6 +284,18 @@ export interface OutputService {
     call: { origin: ToolOrigin; callId: string },
   ): Promise<OutputResult>;
   get(context: RequestContext, requestId: string): Promise<OutputResult>;
+  setFeedback(
+    context: RequestContext,
+    requestId: string,
+    input: OutputFeedbackInput,
+  ): Promise<OutputFeedback>;
+  recentFeedback(context: RequestContext): Promise<OutputFeedback[]>;
+  feedbackForMessages(
+    context: RequestContext,
+    messageIds: readonly string[],
+  ): Promise<
+    Record<string, { outputFeedbackRequestId: string; outputFeedback?: OutputFeedbackInput }>
+  >;
   reviewModels(context: RequestContext): Promise<OutputReviewModelCatalog>;
   channels(context: RequestContext): Promise<OutputChannelDeclaration[]>;
   observePresence(context: RequestContext, presence: OutputPresence): void;

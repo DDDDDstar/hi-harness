@@ -17,6 +17,15 @@ enum CollectorApp {
     }
 }
 
+// SwiftUI accessibility nodes expose the Objective-C selectors without adopting NSAccessibilityProtocol.
+@MainActor private func button(in node: AnyObject, label: String) -> AnyObject? {
+    if node.accessibilityRole?() == .button && (node.accessibilityLabel?() == label || node.accessibilityTitle?() == label) { return node }
+    for child in node.accessibilityChildren?() ?? [] {
+        if let found = button(in: child as AnyObject, label: label) { return found }
+    }
+    return nil
+}
+
 @main struct CompanionTransportTest {
     @MainActor static func main() {
         UserDefaults.standard.set(CommandLine.arguments.contains("en") ? "en" : "zh-CN", forKey: "hh.desktop.language")
@@ -128,6 +137,12 @@ enum CollectorApp {
                 _ = try await accounts.request("/fixture/advance", post: true)
                 try await until { model.speech?.items.first?.key == "second-quick-result" }
                 precondition(model.speech!.items[0].systemNotification == false)
+                let bubble = app.windows.first { $0.title == DesktopLanguage.text("hi harness 桌宠提醒", "hi harness pet reminder") && $0.isVisible }!
+                let useful = DesktopLanguage.text("有用", "Useful")
+                try await until { button(in: bubble, label: useful) != nil }
+                precondition(button(in: bubble, label: DesktopLanguage.text("少推这类内容", "Less like this")) != nil)
+                precondition(button(in: bubble, label: useful)!.accessibilityPerformPress?() == true)
+                try await until { model.speech?.items.first?.outputFeedback?.kind == "useful" }
                 foreground = true; model.viewingDidChange()
                 precondition(model.speech == nil && model.resultCount == 1)
                 foreground = false

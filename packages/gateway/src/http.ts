@@ -2,6 +2,7 @@ import {
   ReplyStyleChangeSchema,
   OutputSettingsUpdateSchema,
   OutputPresenceSchema,
+  OutputFeedbackInputSchema,
   OutputReceiptSchema,
   type OutputSettings,
 } from '@hh/contracts';
@@ -509,6 +510,13 @@ export class ConversationController {
   }
   @Get('outputs/:id') outputResult(@Req() request: GatewayRequest, @Param('id') id: string) {
     return this.outputs().get(request.context, id);
+  }
+  @Post('outputs/:id/feedback')
+  @HttpCode(200)
+  async setOutputFeedback(@Req() request: GatewayRequest, @Param('id') id: string) {
+    const input = OutputFeedbackInputSchema.safeParse(await body(request));
+    if (!input.success) throw new ApplicationError('invalid_request', 'Invalid output feedback');
+    return this.outputs().setFeedback(request.context, id, input.data);
   }
   @Post('outputs/:id/claim') async claimOutput(
     @Req() request: GatewayRequest,

@@ -18,7 +18,7 @@ import type { ConfiguredRuntimeHost } from '@hh/runtime';
 import type { SchedulerService } from '@hh/scheduler';
 import { artifactItems } from '../artifacts.js';
 
-const reviewPromptVersion = '1.5.0';
+const reviewPromptVersion = '1.6.0';
 const verdict = z.object({
   decision: z.enum(['inapp', 'digest', 'now', 'suppress']),
   reason: z.string().min(1).max(240),
@@ -456,6 +456,7 @@ export function createUnifiedOutput(options: {
                   ? candidate
                   : { ...candidate, content: { type: candidate.content.type } },
               messages: input.messages,
+              recentFeedback: input.recentFeedback,
               ...(excerpts ? { excerpts } : {}),
               device: input.device ?? 'unknown',
               facts: JSON.stringify(input.facts).slice(0, 6000),

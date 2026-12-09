@@ -41,6 +41,7 @@ import { ApplicationError, allowsFreshBackgroundTool } from '@hh/contracts';
 import { createUnifiedOutput } from './conversations/unified-output.js';
 import { bindGoalTools } from './goals/goal-tool-binding.js';
 import { withGoalContext } from './goals/goal-context.js';
+import { withCommunicationReviewFeedback } from './schedules/default-schedules.js';
 import { withGoalWorkspace } from './goals/goal-workspace.js';
 import { compileConversationContext, readCommunicationLanguage } from '@hh/context';
 import { resolveConfigPath, resolveCommand } from '../config-paths.js';
@@ -633,13 +634,17 @@ export async function assembleRuntime(
       );
     },
   });
-  const compiler =
+  const compiler = withCommunicationReviewFeedback(
+    storage,
+    (request) => outputs.recentFeedback(request),
     integration?.context ??
-    withGoalContext(storage, {
-      compile: compileConversationContext,
-      supportsIncrementalHistory: true,
-    });
+      withGoalContext(storage, {
+        compile: compileConversationContext,
+        supportsIncrementalHistory: true,
+      }),
+  );
   const bundle = createRuntimeConversationService({
+    outputFeedbackForMessages: (context, ids) => outputs.feedbackForMessages(context, ids),
     ...(integration?.canStartBackground
       ? { canStartBackground: integration.canStartBackground }
       : {}),

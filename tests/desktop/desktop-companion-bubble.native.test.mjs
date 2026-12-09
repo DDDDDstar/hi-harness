@@ -62,6 +62,13 @@ test(
           assert.deepEqual(JSON.parse(body), { deliveryId: 'quick-delivery', state: 'accepted' });
           res.end('{}');
         });
+      } else if (req.url === '/v1/outputs/quick-output/feedback') {
+        let body = '';
+        req.on('data', (chunk) => (body += chunk));
+        req.on('end', () => {
+          assert.deepEqual(JSON.parse(body), { kind: 'useful' });
+          res.end(JSON.stringify({ requestId: 'quick-output', kind: 'useful' }));
+        });
       } else if (req.url === '/fixture/advance') {
         phase++;
         for (const socket of sockets.clients)
@@ -96,6 +103,7 @@ test(
                             ...item('second-quick-result', false, 'second-chat'),
                             systemNotification: false,
                             outputRequestId: 'quick-output',
+                            outputFeedbackRequestId: 'quick-output',
                             outputChannels: ['companion_bubble'],
                           },
                         ]
@@ -218,6 +226,10 @@ test(
     assert.equal(
       requests.filter((r) => r.path === '/v1/outputs/quick-output/receipt' && r.agent === 'second')
         .length,
+      1,
+    );
+    assert.equal(
+      requests.filter((r) => r.path.endsWith('/feedback') && r.agent === 'second').length,
       1,
     );
     assert.ok(requests.some((r) => r.path === '/v1/notifications' && r.agent === 'second'));

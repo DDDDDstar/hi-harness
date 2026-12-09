@@ -246,3 +246,28 @@
     animation: none;
   }
 }
+
+.output-feedback {
+  max-width: 100%;
+  color: var(--muted);
+}
+.output-feedback-actions,
+.output-feedback form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.output-feedback button {
+  min-height: 32px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.output-feedback [aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.output-feedback form input {
+  flex: 1 1 170px;
+  min-width: 0;
+}

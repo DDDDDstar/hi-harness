@@ -6,6 +6,9 @@ struct CompanionPresentation: Codable, Equatable {
     let variant: String
 }
 
+struct CompanionOutputFeedback: Codable, Equatable {
+    let kind: String
+}
 struct CompanionItem: Codable, Identifiable, Equatable {
     let key: String
     let kind: String
@@ -23,6 +26,8 @@ struct CompanionItem: Codable, Identifiable, Equatable {
     var seen: Bool? = nil
     var conversationPurpose: String? = nil
     var outputRequestId: String? = nil
+    var outputFeedbackRequestId: String? = nil
+    var outputFeedback: CompanionOutputFeedback? = nil
     var outputChannels: [String]? = nil
     var presentation: CompanionPresentation? = nil
     var displaySource: String {
@@ -91,6 +96,11 @@ struct CompanionSpeech: Equatable {
             .sorted { $0.requiresAction && !$1.requiresAction }
         if items.isEmpty { return nil }
     }
+    var feedbackItem: CompanionItem? {
+        guard items.count == 1, items[0].outputFeedbackRequestId != nil else { return nil }
+        return items[0]
+    }
+    var height: CGFloat { feedbackItem != nil ? 181 : (items.count > 1 ? 116 : 148) }
     var title: String {
         if items.count > 1 { return DesktopLanguage.text("有 \(items.count) 条新消息，想请你看看", "You have \(items.count) new messages") }
         switch items[0].kind {

@@ -198,6 +198,10 @@ export type DiagnosticCollection =
   | 'event_deliveries'
   | 'conversation-run-details';
 
+export interface OutputMessageRef {
+  requestId: string;
+  messageId: string;
+}
 export type OutputIndexQuery =
   | { kind: 'duplicate'; fingerprint: string; runId?: string }
   | { kind: 'children'; parent: string; after: string }
@@ -221,6 +225,8 @@ export interface StorageTransaction {
   ): AsyncIterable<StoredRecord<T>>;
   outputReservations(principal: string, since: string, except: string): Promise<string[]>;
   outputIds(principal: string, query: OutputIndexQuery): Promise<string[]>;
+  /** Canonical proactive text outputs with a written conversation receipt. */
+  outputMessageRefs?(principal: string, messageIds: readonly string[]): Promise<OutputMessageRef[]>;
   activeFollowups<T>(principal: string, conversationId: string): Promise<StoredRecord<T>[]>;
   followupStatus(
     principal: string,

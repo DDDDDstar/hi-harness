@@ -8,6 +8,7 @@ import {
   createSqlitePlanningReader,
   createSqliteRecordsReader,
   createSqliteStatsReader,
+  OUTPUT_MESSAGE_INDEX_SQL,
   readDataVersion,
   readSqliteMaxSeq,
   runQuickCheck,
@@ -115,8 +116,31 @@ export async function createSqliteV2Backend(
     options.nowMs ? { nowMs: options.nowMs } : {},
   );
 
+  const indexedMainFiles = new WeakSet<DatabaseSync>();
   const reader: StorageBackendReader = {
-    records,
+    records: {
+      ...records,
+      async outputMessageRefs(scope, principal, ids) {
+        if (!ids.length) return [];
+        const db = layout.getReadOnlyDb(scope, 'main');
+        if (!db) return [];
+        if (!indexedMainFiles.has(db)) {
+          // Existing split databases can predate this index. Upgrade only the requested file.
+          if (
+            !db
+              .prepare(
+                "SELECT 1 FROM sqlite_schema WHERE name='records_output_written_message' AND type='index'",
+              )
+              .get()
+          ) {
+            const writer = await layout.ensureAgentFile(scope, 'main');
+            writer.exec(OUTPUT_MESSAGE_INDEX_SQL);
+          }
+          indexedMainFiles.add(db);
+        }
+        return records.outputMessageRefs(scope, principal, ids);
+      },
+    },
     accounts,
     planning,
     memory,

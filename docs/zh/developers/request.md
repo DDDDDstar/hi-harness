@@ -31,3 +31,9 @@
 3. 读取 `GET /v1/goals/{goalId}/progress`，确认 `subject.id` 指向当前目标。Updates 面板将这些记录展示为条目，并在可用时带上目标名称。
 
 后两步的可执行示例在 `tests/goals/goal-execution-progress.e2e.test.mjs`，它使用受控的模型响应。记录定义见 `packages/contracts/src/goal.ts` 和同目录的 `task.ts`，客户端调用见 `packages/client-sdk/src/chat.ts`。
+
+## 跟踪主动更新的反馈
+
+当 Friday release 在主聊主动报告进度时，用户可以选择「有用」或「少推这类内容」，并选填简短原因。更新出现在桌宠气泡时，也可以对同一条输出反馈。客户端 SDK 的 `setOutputFeedback` 将选择发送到 `POST /v1/outputs/{requestId}/feedback`。例如，看到重复的状态报告时，可以提交 `{"kind":"less_like_this","reason":"发布检查有变化时再告诉我。"}`。
+
+服务将最新选择关联到输出请求、已投递的消息、会话、来源和已识别的 Goal。输出审核在判断相似更新时可参考过去 30 天内最近的 20 条反馈，更早的选择仍保存在对应消息上。主聊的「每日沟通复盘」也会读取同一主体、账户和助手在计划触发时刻之前的近期反馈，按复盘指南核对本轮窗口内的原消息和原因。沉默和关闭气泡都不代表偏好。对单条报告的选择会保留 Goal 的通知设置。
