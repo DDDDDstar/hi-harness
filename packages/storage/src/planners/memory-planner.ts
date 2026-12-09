@@ -965,8 +965,9 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
           const now = nowIso();
           const mutations: LogicalMutation[] = [];
 
-          // Track evolving document state within this batch when both vector & graph change on the same doc.
+          // Track evolving document state and latest context within this batch when both vector & graph change.
           const docCache = new Map<string, BackendMemoryDocument>();
+          const contextCache = new Map<string, RequestContext>();
 
           for (const item of group.items) {
             let doc = docCache.get(item.memoryId);
@@ -975,6 +976,14 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
               if (!fetched || fetched.status !== 'active') continue;
               doc = fetched;
               docCache.set(item.memoryId, doc);
+            }
+            let latestContext = contextCache.get(item.memoryId);
+            if (!latestContext) {
+              latestContext =
+                (reader.getDocumentContext
+                  ? await reader.getDocumentContext(group.scope, item.memoryId)
+                  : null) ?? item.context;
+              contextCache.set(item.memoryId, latestContext);
             }
 
             const currentProfile = doc.index[item.kind].indexVersion ?? null;
@@ -1050,7 +1059,7 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
               entityType: 'memory_document',
               scope: group.scope,
               key: item.memoryId,
-              state: toDocumentState(updatedDoc, item.context, {
+              state: toDocumentState(updatedDoc, latestContext, {
                 ...(item.kind === 'vector'
                   ? {
                       vectorProfile: item.profile,
@@ -1089,7 +1098,7 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
                   state: 'pending',
                   claimToken: null,
                   reason: null,
-                  context: item.context,
+                  context: latestContext,
                   createdAt,
                   updatedAt: now,
                 },
@@ -1126,7 +1135,16 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
           const reader = readGateway.reader.memory;
           const now = nowIso();
           const mutations: LogicalMutation[] = [];
-          const docHandled = new Set<string>();
+          const docUpdates = new Map<
+            string,
+            {
+              readonly doc: BackendMemoryDocument;
+              readonly context: RequestContext;
+              vectorState: BackendMemoryIndexState;
+              graphState: BackendMemoryIndexState;
+              changed: boolean;
+            }
+          >();
 
           for (const candidate of group.jobs) {
             const currentJob = await reader.getJob(group.scope, candidate.jobId);
@@ -1143,28 +1161,47 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
               }),
             });
 
-            if (!docHandled.has(currentJob.memoryId)) {
+            let entry = docUpdates.get(currentJob.memoryId);
+            if (!entry) {
               const doc = await reader.getDocument(group.scope, currentJob.memoryId);
-              if (
-                doc &&
-                doc.status === 'active' &&
-                (doc.index.vector.state === 'processing' || doc.index.graph.state === 'processing')
-              ) {
-                docHandled.add(currentJob.memoryId);
-                mutations.push({
-                  op: 'entity.put',
-                  entityType: 'memory_document',
-                  scope: group.scope,
-                  key: doc.memoryId,
-                  state: toDocumentState(doc, currentJob.context, {
-                    vectorState:
-                      doc.index.vector.state === 'processing' ? 'pending' : doc.index.vector.state,
-                    graphState:
-                      doc.index.graph.state === 'processing' ? 'pending' : doc.index.graph.state,
-                  }),
-                });
+              if (doc && doc.status === 'active') {
+                const latestContext =
+                  (reader.getDocumentContext
+                    ? await reader.getDocumentContext(group.scope, currentJob.memoryId)
+                    : null) ?? currentJob.context;
+                entry = {
+                  doc,
+                  context: latestContext,
+                  vectorState: doc.index.vector.state,
+                  graphState: doc.index.graph.state,
+                  changed: false,
+                };
+                docUpdates.set(currentJob.memoryId, entry);
               }
             }
+            if (entry) {
+              if (currentJob.kind === 'vector' && entry.vectorState === 'processing') {
+                entry.vectorState = 'pending';
+                entry.changed = true;
+              } else if (currentJob.kind === 'graph' && entry.graphState === 'processing') {
+                entry.graphState = 'pending';
+                entry.changed = true;
+              }
+            }
+          }
+
+          for (const entry of docUpdates.values()) {
+            if (!entry.changed) continue;
+            mutations.push({
+              op: 'entity.put',
+              entityType: 'memory_document',
+              scope: group.scope,
+              key: entry.doc.memoryId,
+              state: toDocumentState(entry.doc, entry.context, {
+                vectorState: entry.vectorState,
+                graphState: entry.graphState,
+              }),
+            });
           }
 
           await commitMemory(group.scope, mutations, now);
@@ -2123,9 +2160,13 @@ export function createMemoryPlanners(deps: MemoryPlannerDeps): PlannedMemoryStor
 
         await locks.runExclusive(streamKey, async () => {
           const reader = readGateway.reader.memory;
-          // Re-query live expired messages inside this scope's StreamLock so concurrent prune()
-          // calls never double-delete, double-count, or bump window revisions unnecessarily.
-          const liveExpired = await reader.listExpiredRecentMessageIds(now, limit);
+          // Re-query live expired messages for ONLY this scope inside its StreamLock (O(A) instead of O(A^2))
+          // so concurrent prune() calls never double-delete, double-count, or bump window revisions unnecessarily.
+          const liveExpired = await reader.listExpiredRecentMessageIds(
+            now,
+            remainingBudget,
+            group.scope,
+          );
           const toDelete: { readonly id: number; readonly windowId: string }[] = [];
           for (const row of liveExpired) {
             if (toDelete.length >= remainingBudget) break;

@@ -64,6 +64,8 @@ Run `pnpm build:runtime` and copy the entire `.runtime/products/runtime/` direct
 
 Configure account credentials and Harness profiles on the service host. From the product directory on macOS, run `HH_CONFIG=/absolute/path/hh.json ./hh-runtime`. On Windows, set `HH_CONFIG` to the absolute configuration path and start `hh-runtime.cmd`. For direct HTTPS, see [Configuration and data](../reference/config.md).
 
+On macOS, the Runtime Service appends absolute tool directories from its user’s interactive login zsh to the `PATH` of local Codex, Pi, OpenCode, and OpenClaw processes. This lets tasks find tools configured in `~/.zshrc`, such as `pnpm`, when the service starts from the desktop. Existing search paths take precedence. The service reads only `PATH` and caches a successful lookup until it restarts. If the shell fails or times out, the harness starts with its existing environment.
+
 ## Use the command-line client
 
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.

@@ -1545,14 +1545,17 @@ describe('@hh/sqlite-store-shared', () => {
           .map((f) => `${f.table}|${f.from}|${f.to}|${f.on_update}|${f.on_delete}`)
           .sort();
 
-      // 1. UNIFIED_SCHEMA_SQL vs the migrated v1 schema (plus v2-only migration_quarantine)
+      // 1. UNIFIED_SCHEMA_SQL vs the migrated v1 schema (plus v2-only internal metadata tables)
       const v1Tables = listObjects(v1Db, 'table');
       const unionTables = listObjects(sharedUnionDb, 'table');
       assert.equal(unionTables.includes('migration_quarantine'), true);
+      assert.equal(unionTables.includes('sequence_high_water_marks'), true);
       assert.deepEqual(
-        unionTables.filter((name) => name !== 'migration_quarantine'),
+        unionTables.filter(
+          (name) => name !== 'migration_quarantine' && name !== 'sequence_high_water_marks',
+        ),
         v1Tables,
-        'table names (excluding migration_quarantine) must match the migrated v1 schema',
+        'table names (excluding v2 internal metadata tables) must match the migrated v1 schema',
       );
 
       for (const tableName of v1Tables) {
@@ -1624,6 +1627,7 @@ describe('@hh/sqlite-store-shared', () => {
           'prompt_capture_enabled',
           'prompt_captures',
           'records',
+          'sequence_high_water_marks',
           'task_confirmation_responses',
           'tasks',
         ],
@@ -1645,6 +1649,7 @@ describe('@hh/sqlite-store-shared', () => {
           'memory_recent_jsonl_imports',
           'memory_recent_messages',
           'memory_vectors',
+          'sequence_high_water_marks',
         ],
       };
 
@@ -1660,7 +1665,9 @@ describe('@hh/sqlite-store-shared', () => {
           `unexpected table placement in ${domain} schema`,
         );
         for (const tableName of expectedTables) {
-          if (tableName === 'migration_quarantine') continue;
+          if (tableName === 'migration_quarantine' || tableName === 'sequence_high_water_marks') {
+            continue;
+          }
           splitTableSet.add(tableName);
           assert.deepEqual(
             tableInfo(db, tableName),

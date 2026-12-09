@@ -269,18 +269,18 @@ async function verify() {
   if (screen === 'tasks') {
     match(
       text(),
-      /Needs my attention[\s\S]*Assigned to me[\s\S]*Assigned to hi harness[\s\S]*All[\s\S]*To do/,
+      /Needs my attention[\s\S]*Assigned to me[\s\S]*Assigned to the assistant[\s\S]*All[\s\S]*To do/,
     );
     if (mode === 'toast') {
       await verifyToast(
         failTask,
-        /Updates to 1 tasks are unconfirmed/,
+        /Couldn’t confirm task updates \(1\)/,
         /有 1 项任务未确认更新结果/,
       );
       return;
     }
     if (mode === 'confirmation') {
-      await verifyToast(failConfirmation, /Submission is unconfirmed/, /未确认提交结果/);
+      await verifyToast(failConfirmation, /Couldn’t confirm submission/, /未确认提交结果/);
       assert(
         item('dialog[open] button', '重试同一答复'),
         'Dismissing a toast changed the retry action',
@@ -316,7 +316,7 @@ async function verify() {
       match(details.innerText, /Status[\s\S]*To do[\s\S]*Assigned to me[\s\S]*用户写的描述/);
       details.dispatchEvent(new Event('cancel', { cancelable: true }));
       await checkTaskFilter('Assigned to me', 'human', ['用户写的任务', 'In-flight task']);
-      await checkTaskFilter('Assigned to hi harness', 'agent', ['Approval task', 'Agent task']);
+      await checkTaskFilter('Assigned to the assistant', 'agent', ['Approval task', 'Agent task']);
       await checkTaskFilter('All', 'all', [
         'Approval task',
         '用户写的任务',

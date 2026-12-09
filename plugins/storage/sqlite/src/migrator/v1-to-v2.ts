@@ -6,12 +6,7 @@ import {
   assertDataScope,
   type DataScope,
 } from '@hh/contracts';
-import {
-  getLocalFileSizeBytes,
-  isLocalRegularFile,
-  recoverInterruptedDirectorySwap,
-  removePrivateFile,
-} from '@hh/fs';
+import { getLocalFileSizeBytes, isLocalRegularFile, removePrivateFile } from '@hh/fs';
 import {
   applySqliteV1Migrations,
   assertSqlIdentifier,
@@ -1399,7 +1394,6 @@ export async function migrateSqliteV1ToV2(
     options.minFreeSpaceHeadroomBytes,
   );
 
-  await recoverInterruptedDirectorySwap(canonicalTarget);
   await assertMigrationTargetAllowed(canonicalTarget, mode);
 
   let sourceDb: DatabaseSync | null = openReadOnlySqlite(canonicalSource, busyTimeoutMs);
