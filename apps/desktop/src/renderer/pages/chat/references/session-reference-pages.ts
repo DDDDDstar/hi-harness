@@ -45,11 +45,49 @@ export function createReferenceSessionReader(read: ReadSessions, identity: () =>
   };
 }
 
+// Only stable service codes become user-facing feedback. Native errors may carry private data.
+export function referenceFailure(error: unknown) {
+  const code = error instanceof Error ? error.message : error;
+  switch (code) {
+    case 'harness_cli_missing':
+    case 'harness_startup_failed':
+    case 'rate_limited':
+    case 'not_found':
+    case 'unavailable':
+      return code;
+    case 'unauthorized':
+    case 'unauthenticated':
+    case 'not_connected':
+      return 'not_connected';
+    case 'forbidden':
+    case 'insufficient_scope':
+      return 'forbidden';
+    default:
+      return 'unknown';
+  }
+}
+export type ReferenceFailure = ReturnType<typeof referenceFailure>;
+
 export interface ReferencePage {
   source: SessionReferenceSource;
   items: readonly SessionReferenceItem[];
   nextCursor: string | undefined;
-  failed: boolean;
+  failure?: ReferenceFailure;
+}
+
+export function referenceMenuState(
+  pages: readonly ReferencePage[],
+  pendingSources: readonly string[],
+) {
+  const failures = [
+    ...new Set(pages.map((page) => page.failure).filter((value) => value !== undefined)),
+  ];
+  const needsSetup =
+    failures.includes('harness_cli_missing') || failures.includes('harness_startup_failed');
+  const usable = pages.some((page) => !page.failure && !pendingSources.includes(page.source.id));
+  const action = usable ? 'more' : needsSetup ? 'settings' : undefined;
+  const busy = pages.some((page) => pendingSources.includes(page.source.id));
+  return { action, busy, failures, needsSetup } as const;
 }
 
 /** Each source has its own cursor; a failed source must not discard the others. */
@@ -60,9 +98,7 @@ export async function loadReferencePages(
   previous?: readonly ReferencePage[],
   onPage?: (page: ReferencePage) => void,
 ): Promise<ReferencePage[]> {
-  const pages =
-    previous ??
-    sources.map((source) => ({ source, items: [], nextCursor: undefined, failed: false }));
+  const pages = previous ?? sources.map((source) => ({ source, items: [], nextCursor: undefined }));
   return Promise.all(
     pages.map(async (page) => {
       if (previous && !page.nextCursor) return page;
@@ -78,10 +114,9 @@ export async function loadReferencePages(
           source: page.source,
           items: [...unique.values()],
           nextCursor: result.nextCursor,
-          failed: false,
         };
-      } catch {
-        next = { ...page, failed: true };
+      } catch (error) {
+        next = { ...page, failure: referenceFailure(error) };
       }
       onPage?.(next);
       return next;
@@ -167,7 +202,8 @@ export async function loadReferenceLibrary(
       ...projects,
       ...(source ? [{ key: 'source', pages: flat, items: source.items }] : []),
     ],
-    failed: flat.some((page) => page.failed) || grouped.some(({ status }) => status === 'rejected'),
+    failed:
+      flat.some((page) => page.failure) || grouped.some(({ status }) => status === 'rejected'),
   };
 }
 

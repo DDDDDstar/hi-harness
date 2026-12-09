@@ -1087,6 +1087,7 @@ export function ChatView({
     !chat || !chat.canSend,
     () => void chooseFilesFromMention(),
     invalidatePendingSubmit,
+    () => onOpenSettings('runtime'),
   );
   const [petGreeting, setPetGreeting] = useState(0);
   const submittedDraft = useRef('');

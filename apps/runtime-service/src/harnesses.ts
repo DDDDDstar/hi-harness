@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isHhHistory, isRuntimeKind, dataScopeKey } from '@hh/contracts';
+import { ApplicationError, isHhHistory, isRuntimeKind, dataScopeKey } from '@hh/contracts';
 import { createHarness, harnessModelProtocols, type Harness } from '@hh/harness-adapter';
 import {
   createRuntimeHost as createHost,
@@ -77,7 +77,7 @@ function configureRuntimeProfile(
   ) {
     if (!options.harnessInstallations || (native.command && native.command !== kind)) return {};
     const selected = await options.harnessInstallations.discover(kind);
-    if (!selected) throw new Error('harness_cli_missing');
+    if (!selected) throw new ApplicationError('harness_cli_missing', 'harness_cli_missing');
     const commandArgs = [...selected.args, ...(native.commandArgs ?? [])];
     if (
       kind === 'codex' &&
@@ -112,13 +112,27 @@ function configureRuntimeProfile(
             id: 'codex:' + profile.profileId,
             label: 'Codex',
             iconUrl: '/source-codex.png',
-            open: async () =>
-              createHarness('codex', {
-                ...referenceCodexOptions(configured),
-                ...(await entry('codex', referenceCodexOptions(configured))),
-                preserveNativeSession: true,
-                excludeHistory: isHhHistory,
-              }),
+            open: async () => {
+              const native = referenceCodexOptions(configured);
+              const selected = await entry('codex', native);
+              let reader: Harness | undefined;
+              try {
+                reader = createHarness('codex', {
+                  ...native,
+                  ...selected,
+                  preserveNativeSession: true,
+                  excludeHistory: isHhHistory,
+                });
+                if ((await reader.describe()).availability === 'ready') return reader;
+              } catch {
+                // Driver startup errors can contain private command lines and paths.
+              }
+              await reader?.dispose();
+              throw new ApplicationError(
+                'harness_startup_failed',
+                'Codex reference reader could not start',
+              );
+            },
           },
         }
       : {}),

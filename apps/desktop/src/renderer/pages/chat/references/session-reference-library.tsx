@@ -109,7 +109,7 @@ export function SessionReferenceLibrary({
           readSessions,
           section.pages,
         );
-        failed = pages.some((page) => page.failed);
+        failed = pages.some((page) => page.failure);
         next = { ...section, pages, items: referenceGroups(pages)[0]?.items ?? [] };
       }
       if (version !== generation.current) return;
