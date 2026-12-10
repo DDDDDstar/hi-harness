@@ -113,7 +113,10 @@ export function desktopAccounts(
   }
   async function upstream(identity, path, method = 'GET', body, signal, authorizeInstall = false) {
     const pluginPackageRequest =
-      method === 'POST' && (path === '/v1/plugins/install' || path === '/v1/plugins/update');
+      method === 'POST' &&
+      (path === '/v1/plugins/install' ||
+        path === '/v1/plugins/update' ||
+        path === '/v1/plugins/uninstall');
     const dshInstall = method === 'POST' && path === '/v1/harness-installations/dsh/install';
     const antigravityInstall =
       method === 'POST' && path === '/v1/harness-installations/antigravity/install';
@@ -428,6 +431,7 @@ export function desktopAccounts(
               [
                 '/v1/plugins/install',
                 '/v1/plugins/update',
+                '/v1/plugins/uninstall',
                 '/v1/harness-installations/codex/select',
                 '/v1/harness-installations/codex/update',
               ].includes(target)) ||
@@ -474,7 +478,9 @@ export function desktopAccounts(
           let credential = identity;
           const pluginPackageRequest =
             request.method === 'POST' &&
-            (target === '/v1/plugins/install' || target === '/v1/plugins/update');
+            (target === '/v1/plugins/install' ||
+              target === '/v1/plugins/update' ||
+              target === '/v1/plugins/uninstall');
           let authorizeInstall = false;
           if (
             ownsManagementTarget &&
