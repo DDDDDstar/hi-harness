@@ -453,6 +453,7 @@ export function desktopAccounts(
             request.method === 'POST' && /^\/v1\/outputs\/[a-f0-9]{64}\/feedback$/.test(target);
           if (
             !outputFeedbackRoute &&
+            target !== '/v1/sidechat-title/settings' &&
             !goalDraftRoute &&
             !tasksRoute &&
             !skillsRoute &&

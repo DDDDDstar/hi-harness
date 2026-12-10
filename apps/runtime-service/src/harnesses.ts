@@ -11,7 +11,9 @@ import { startCodexNativeTiming, createLogger } from '@hh/observability';
 import type { CodexStartupEvent } from '@hh/harness-adapter/harness/codex';
 import { acpEntryIdentity } from './install/harness-tools.js';
 import { localHarnessEnvironment } from './launch/environment.js';
-import { createNativeInference } from './native-inference.js';
+import { withPrivateTempDirectory } from '@hh/fs';
+import { createCodexInferenceConnection } from './codex-inference.js';
+import { completeHarnessInference, createNativeInference } from './native-inference.js';
 import type {
   RuntimeHarnessOptions,
   RuntimeHarnessHost,
@@ -168,6 +170,62 @@ function configureRuntimeProfile(
           ),
         }
       : {}),
+    ...((configured.kind === 'codex' || configured.kind === 'pi') && {
+      sidechatTitleInference: async (_context, input, customModel) =>
+        withPrivateTempDirectory(async (cwd) => {
+          let harness: Harness;
+          if (configured.kind === 'codex') {
+            const native = nativeCodexOptions(configured);
+            const resolved = await entry('codex', native);
+            input.signal.throwIfAborted();
+            harness = createCodexInferenceConnection({
+              ...native,
+              ...resolved,
+              cwd,
+              disableMcpServers: true,
+              config: {
+                'features.plugins': false,
+                'features.multi_agent_v2': false,
+                'agents.enabled': false,
+              },
+              ...(customModel && {
+                customModels: [customModel],
+                modelProvider: customModel.provider,
+              }),
+            });
+          } else {
+            const {
+              sessionDir: _sessions,
+              shellEnvironment: _shell,
+              ...native
+            } = configured.options;
+            const resolved = await entry('pi', native);
+            input.signal.throwIfAborted();
+            harness = createHarness('pi', {
+              ...native,
+              ...resolved,
+              cwd,
+              disableTools: true,
+              ...(customModel && { customModels: [customModel] }),
+            });
+          }
+          const model = customModel ?? input.model;
+          return completeHarnessInference(
+            harness,
+            {
+              prompt: input.prompt,
+              signal: input.signal,
+              ...(model && {
+                model: model.id,
+                ...(model.provider && { provider: model.provider }),
+              }),
+              ...(input.model?.reasoningEffort && { reasoningEffort: input.model.reasoningEffort }),
+            },
+            options.completeInference,
+            'sidechat_title_inference_failed',
+          );
+        }),
+    }),
     ...(configured.kind === 'codex' || configured.kind === 'dsh'
       ? { artifactRoot: configured.options.cwd }
       : configured.kind === 'opencode'

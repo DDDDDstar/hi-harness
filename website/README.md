@@ -2,6 +2,10 @@
 
 The landing page is maintained in `index.html` with English and Simplified Chinese text in `copy.json`. The walkthrough uses bilingual copy in `demo.json` and the scene interactions in `assets/demo.js`. The illustrations, font and styles are in `assets/`. The homepage and docs share the product mark in `assets/brand.png`. The FAQ and README banners show hi bot waving. The demo uses a close-up avatar, and the desktop companion illustrations show hi bot working or resting. The Inter font license is included in the stylesheet. The header controls in `controls/` are shared with both editions of the [documentation](../docs/README.md).
 
+## Blog
+
+The homepage links to the English blog at `/blog/` and its Chinese edition at `/zh/blog/`. The article list follows the order in `blog/posts.json`. Each article has an English and a Chinese Markdown file under the same slug in `blog/`. Keep article images and videos in `assets/blog/<slug>/` so links can be shared without access to the source documents. The language menu opens the same article in the other language.
+
 ## Downloads
 
 The homepage links Mac users to the [latest GitHub release](https://github.com/hi-harness/hi-harness/releases/latest) and Windows users to the [source build instructions](../docs/developers/source-dev.md#build-the-standalone-desktop-client). Other devices see the platform picker. iOS and Android are listed as coming soon. When a new package ships, update the links in `index.html`, device selection in `assets/home.js`, and labels in both languages in `copy.json`.

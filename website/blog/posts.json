@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "user-guide",
+    "en": {
+      "title": "The hi harness user guide",
+      "summary": "Set up your assistant, give it a daily writing goal, and watch it follow a GitHub pull request on its own.",
+      "cover": "/docs/assets/readme/hi-harness.png"
+    },
+    "zh": {
+      "title": "hi harness 使用指南",
+      "summary": "从首次配置开始，让小嗨每天早上为你写一篇文章，再试着让它跟进 GitHub 上的新 PR。"
+    }
+  },
+  {
+    "slug": "open-source",
+    "en": {
+      "title": "hi harness is open source!",
+      "summary": "Why we built a personal agent that remembers the plan, follows up on work, and knows when to get your attention.",
+      "cover": "/docs/assets/readme/hi-harness.png"
+    },
+    "zh": {
+      "title": "hi harness 开源了！",
+      "summary": "为什么做一个主动工作的 Personal Agent？从事件决策、目标、记忆和通知四个方面，认识小嗨。"
+    }
+  }
+]

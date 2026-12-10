@@ -1088,15 +1088,27 @@ export class CodexDriver implements DriverPort {
   }
   async create(snapshot: Snapshot): Promise<string> {
     const rpc = await this.connected();
+    const cwd = snapshot.cwd ?? this.options.cwd;
+    const { config } = await this.shellConfiguration(cwd, undefined, snapshot.env);
+    let threadConfig = config;
+    if (this.options.disableMcpServers) {
+      // Codex merges empty tables with the native profile. Disable each effective server by name.
+      const response = z
+        .object({
+          config: z.object({ mcp_servers: z.record(z.string(), z.unknown()).optional() }),
+        })
+        .parse(await rpc.request('config/read', { cwd, includeLayers: false }));
+      const servers = Object.keys(response.config.mcp_servers ?? {});
+      threadConfig = {
+        ...config,
+        mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
+      };
+    }
     const result = await rpc.request<{ thread: { id: string } } & NativeThreadSettings>(
       'thread/start',
       {
         ...this.settings(snapshot),
-        ...(await this.shellConfiguration(
-          snapshot.cwd ?? this.options.cwd,
-          undefined,
-          snapshot.env,
-        )),
+        ...(threadConfig && { config: threadConfig }),
         ...(this.options.ephemeral ? { ephemeral: true } : {}),
         ...(this.options.threadSource ? { threadSource: this.options.threadSource } : {}),
       },

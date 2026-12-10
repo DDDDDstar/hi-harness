@@ -73,6 +73,12 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
   resourceEndpoint?: string;
   managedEntry?: boolean;
   artifactRoot?: string;
+  /** Isolated one-shot transport using this profile's native sidechat credentials. */
+  sidechatTitleInference?(
+    context: RequestContext,
+    input: Parameters<ConfiguredRuntimeHost['completeSidechatTitle']>[2],
+    customModel?: import('@hh/harness-adapter').CustomModel,
+  ): Promise<string>;
   nativeInference?: {
     check(): Promise<void>;
     complete(
@@ -164,6 +170,16 @@ export interface ConfiguredRuntimeHost extends RuntimeHost {
       submit(value: import('@hh/contracts').EventDispatch): Promise<void>;
     },
   ): Promise<void>;
+  completeSidechatTitle(
+    context: RequestContext,
+    profileId: string,
+    input: {
+      conversationId: string;
+      model?: import('@hh/contracts').RuntimeModelSelection;
+      prompt: string;
+      signal: AbortSignal;
+    },
+  ): Promise<string>;
   nativeInferenceModels(
     context: RequestContext,
     profileId: string,
@@ -290,7 +306,9 @@ export interface RuntimeModelRegistry {
     target: RuntimeModelTarget,
     selection: import('@hh/contracts').RuntimeModelSelection,
     conversationId: string,
+    lifetime?: 'one-shot',
   ): Promise<{
+    release?(): void;
     model: import('@hh/harness-adapter').CustomModel;
     beginRun?(runId: string, namespace?: 'direct' | 'side' | 'goal'): void;
   }>;

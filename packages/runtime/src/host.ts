@@ -839,6 +839,49 @@ export function createRuntimeHost(
         await resource.close();
       }
     },
+    async completeSidechatTitle(context, profileId, input) {
+      const profile = authorized(context, profileId);
+      input.signal.throwIfAborted();
+      const { model } = input;
+      if (!profile.sidechatTitleInference) {
+        if (
+          profile.inference &&
+          !model?.configurationId &&
+          !model?.accountProviderId &&
+          !model?.provider
+        )
+          return profile.inference.complete(context, {
+            ...(model && { model: model.id }),
+            prompt: input.prompt,
+            maxOutputTokens: 96,
+            signal: input.signal,
+            namespace: 'sidechat-title',
+          });
+        throw new ApplicationError(
+          'unavailable',
+          'Sidechat title inference is unavailable on this profile',
+        );
+      }
+      const managed = model?.configurationId || model?.accountProviderId;
+      const route = managed
+        ? await options.modelRegistry?.resolve(
+            context,
+            modelTarget(profile),
+            model,
+            input.conversationId,
+            'one-shot',
+          )
+        : undefined;
+      if (managed && !route)
+        throw new ApplicationError('unavailable', 'Sidechat title model is unavailable');
+      try {
+        input.signal.throwIfAborted();
+        route?.beginRun?.(randomUUID(), 'side');
+        return await profile.sidechatTitleInference(context, input, route?.model);
+      } finally {
+        route?.release?.();
+      }
+    },
     async nativeInferenceModels(context, profileId) {
       const profile = authorized(context, profileId);
       if (profile.inference) return profile.inference.models?.(context) ?? [];

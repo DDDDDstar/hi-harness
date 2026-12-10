@@ -1466,6 +1466,8 @@ export function ChatView({
           : historyPage,
       onSnapshot(next) {
         if (current() && !selectionPending.current) {
+          if (next.purpose === 'history' && chatRef.current?.title !== next.title)
+            window.dispatchEvent(new Event('hh-sidechats-changed'));
           const profileChanged = chatRef.current?.profileId !== next.profileId;
           chatRef.current = next;
           setChat(next);

@@ -91,6 +91,11 @@ export interface GatewayServices {
   diagnostics?: import('@hh/diagnostics').DiagnosticService;
   decisions?: import('@hh/contracts').DecisionModelSettings;
   models?: import('@hh/contracts').RuntimeModelSettings;
+  outputReviewModels?: import('@hh/contracts').OutputService['reviewModels'];
+  sidechatTitleSettings?(
+    context: RequestContext,
+    update?: import('@hh/contracts').SidechatTitleSettings,
+  ): Promise<import('@hh/contracts').SidechatTitleSettings>;
   token?: string;
   context?: RequestContext;
   authenticate?(token: string, agentId?: string): Promise<RequestContext>;

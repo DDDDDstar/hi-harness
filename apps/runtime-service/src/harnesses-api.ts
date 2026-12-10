@@ -52,7 +52,13 @@ export interface RuntimeHarnessOptions extends RuntimeHostOptions {
   shellEnvironment?: (context: RequestContext) => ShellEnvironment;
   completeInference(
     harness: Harness,
-    input: { prompt: string; signal: AbortSignal; model?: string; provider?: string },
+    input: {
+      prompt: string;
+      signal: AbortSignal;
+      model?: string;
+      provider?: string;
+      reasoningEffort?: string;
+    },
     onUsage: (usage: TokenUsage) => void,
   ): Promise<RunResult>;
 }

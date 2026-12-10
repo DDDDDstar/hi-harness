@@ -4,6 +4,7 @@ import { createSourceToolService, type ToolService } from '@hh/tools';
 import { createDiagnosticService } from '@hh/diagnostics';
 import { ApplicationError, dataScopeKey, type RequestContext } from '@hh/contracts';
 import { assembleRuntime } from '../runtime.js';
+import { modelSettingsRoutes } from '../conversations/inference-model-catalog.js';
 import {
   createGoalDefaultSchedules,
   type GoalDefaultSchedules,
@@ -174,7 +175,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     const { channels } = ingestion;
     const gateway = await startGateway(options.gateway, {
       diagnostics: createDiagnosticService({ storage, channels: ingestion.channels.diagnostics }),
-      ...runtime,
+      ...(runtime ?? modelSettingsRoutes(storage, modelSettings)),
       models: modelSettings.api,
       decisions: decisionSettings.api,
       token: options.token,

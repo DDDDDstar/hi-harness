@@ -4,6 +4,7 @@ import { acpEntryIdentity, harnessKinds } from '../install/harness-tools.js';
 import { createDshSetupManager } from '../install/dsh-setup.js';
 import { builtInIdeas } from '../plugins/ideas.js';
 import { createRuntimeFollowups } from './conversations/followups.js';
+import { modelSettingsRoutes } from './conversations/inference-model-catalog.js';
 import { currentModelUsageSource, withModelUsageSource } from '@hh/model-usage';
 import { createGoalTaskService } from '@hh/goals';
 import { createDesktopGoals } from './goals/desktop-goals.js';
@@ -2612,6 +2613,8 @@ async function startWithProvider(
         startConfigure: () => dshSetup!.startDshConfigure(true),
         cancelConfigure: () => dshSetup!.cancelDshConfigure(true),
       };
+    const { sidechatTitleSettings, outputReviewModels } =
+      nativeRuntime ?? modelSettingsRoutes(storage, modelSettings);
     gateway = await startGateway(config.gateway, {
       ...(dependencies.storageControlToken && storageController
         ? {
@@ -2658,6 +2661,8 @@ async function startWithProvider(
               diagnostics,
               ...(diagnosticReports ? { diagnosticReports } : {}),
               models: modelSettings.api,
+              sidechatTitleSettings,
+              outputReviewModels,
               modelUsage,
               backgroundBudget,
               modelObservation: modelUsage,
@@ -2745,6 +2750,8 @@ async function startWithProvider(
               ...(harnessInstallations ? { harnessInstallations } : {}),
               debugTraces,
               models: modelSettings.api,
+              sidechatTitleSettings,
+              outputReviewModels,
               modelUsage,
               backgroundBudget,
               modelObservation: modelUsage,

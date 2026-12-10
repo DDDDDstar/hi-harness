@@ -394,7 +394,7 @@ async function verify() {
         : item('button,span', '当前 Runtime'),
   );
   if (screen === 'tasks') {
-    assert(item('button', '小嗨负责'), 'The Chinese assistant filter label is missing');
+    assert(item('button', 'hi bot负责'), 'The Chinese assistant filter label is missing');
   }
   if (mode === 'acp' || mode === 'acp-member' || mode === 'acp-profiles' || acpSetupMode) {
     const row = (name) => item('.settings-list-row', name)?.closest('.settings-list-entry');
@@ -569,7 +569,7 @@ async function verify() {
   if (screen === 'tasks') {
     match(
       text(),
-      /Needs my attention[\s\S]*Assigned to me[\s\S]*Assigned to the assistant[\s\S]*All[\s\S]*To do/,
+      /Needs my attention[\s\S]*Assigned to me[\s\S]*Assigned to hi bot[\s\S]*All[\s\S]*To do/,
     );
     if (mode === 'toast') {
       await verifyToast(
@@ -616,7 +616,7 @@ async function verify() {
       match(details.innerText, /Status[\s\S]*To do[\s\S]*Assigned to me[\s\S]*用户写的描述/);
       details.dispatchEvent(new Event('cancel', { cancelable: true }));
       await checkTaskFilter('Assigned to me', 'human', ['用户写的任务', 'In-flight task']);
-      await checkTaskFilter('Assigned to the assistant', 'agent', ['Approval task', 'Agent task']);
+      await checkTaskFilter('Assigned to hi bot', 'agent', ['Approval task', 'Agent task']);
       await checkTaskFilter('All', 'all', [
         'Approval task',
         '用户写的任务',

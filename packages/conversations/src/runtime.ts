@@ -1,3 +1,4 @@
+import { sidechatTitleGenerator } from './sidechat-title.js';
 import { recoveryMessageLimit } from './recovery-history.js';
 import { observePreparation } from '@hh/observability';
 import { traceServiceObject } from './spans.js';
@@ -1277,6 +1278,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     close: () => execution.close(),
   });
   const conversations = createConversationService({
+    generateSidechatTitle: sidechatTitleGenerator(options),
     ...(options.canStartBackground ? { canStartBackground: options.canStartBackground } : {}),
     ...(options.deliverReplyFallback ? { deliverReplyFallback: options.deliverReplyFallback } : {}),
     ...(options.previewArtifactFile ? { previewArtifactFile: options.previewArtifactFile } : {}),

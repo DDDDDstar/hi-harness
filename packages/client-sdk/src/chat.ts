@@ -263,6 +263,14 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       ),
     outputReviewModels: () =>
       request<import('@hh/contracts').OutputReviewModelCatalog>('/v1/outputs/review-models'),
+    sidechatTitleSettings: () =>
+      request<import('@hh/contracts').SidechatTitleSettings>('/v1/sidechat-title/settings'),
+    saveSidechatTitleSettings: (input: import('@hh/contracts').SidechatTitleSettings) =>
+      request<import('@hh/contracts').SidechatTitleSettings>(
+        '/v1/sidechat-title/settings',
+        'POST',
+        input,
+      ),
     outputSettings: () => request<import('@hh/contracts').OutputSettings>('/v1/outputs/settings'),
     saveOutputSettings: (input: Partial<import('@hh/contracts').OutputSettings>) =>
       request<import('@hh/contracts').OutputSettings>('/v1/outputs/settings', 'POST', input),
