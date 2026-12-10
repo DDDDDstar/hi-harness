@@ -1,6 +1,7 @@
 import { isLocalExecutableFile } from '@hh/fs';
 import { homedir } from 'node:os';
-import { harnessKinds } from '../install/harness-tools.js';
+import { acpEntryIdentity, harnessKinds } from '../install/harness-tools.js';
+import { createDshSetupManager } from '../install/dsh-setup.js';
 import { builtInIdeas } from '../plugins/ideas.js';
 import { createRuntimeFollowups } from './conversations/followups.js';
 import { currentModelUsageSource, withModelUsageSource } from '@hh/model-usage';
@@ -728,6 +729,7 @@ async function startWithProvider(
   let enterpriseContextRefresh: ReturnType<typeof startLoop> | undefined;
   let diagnosticReports: Awaited<ReturnType<typeof createDesktopDiagnosticReports>> | undefined;
   let recentCleanup: ReturnType<typeof startLoop> | undefined;
+  let vectorCleanup: ReturnType<typeof startLoop> | undefined;
   const modelSettings = createRuntimeModelSettings({
     storage,
     modelUsage,
@@ -2461,6 +2463,20 @@ async function startWithProvider(
       ...(config.decision?.enabled ? { decisionProvider: config.decision.provider } : {}),
     });
     // Expired messages stay excluded from reads even if physical cleanup runs later.
+    if (store) {
+      // Drain backlogs in bounded batches. Avoid scanning every open database on idle ticks.
+      let nextSweep = 0;
+      vectorCleanup = startLoop(
+        async () => {
+          if (Date.now() < nextSweep) return;
+          const removed = await memoryStorage.memory.pruneEventVectors(500);
+          nextSweep = Date.now() + (removed === 500 ? 0 : 60 * 60_000);
+        },
+        60_000,
+        'after-completion',
+        'event_vector_cleanup',
+      );
+    }
     recentCleanup = startLoop(
       async () => {
         await memoryStorage.recentMemory.prune(Date.now(), 1_000);
@@ -2514,6 +2530,17 @@ async function startWithProvider(
       },
     };
     const installs = dependencies.harnessInstallations;
+    const localGatewayHost =
+      !config.gateway.host ||
+      config.gateway.host === '127.0.0.1' ||
+      config.gateway.host === 'localhost' ||
+      config.gateway.host === '::1';
+    const dshSetup =
+      installs &&
+      createDshSetupManager({
+        discover: (kind) => installs.discover(kind),
+        localRuntime: localGatewayHost,
+      });
     const harnessInstallations: import('@hh/gateway').GatewayServices['harnessInstallations'] =
       installs && {
         async canManage(context, bearer) {
@@ -2539,16 +2566,33 @@ async function startWithProvider(
               : await installs.updateCodex(value);
           if (changed) await nativeRuntime?.runtimes.invalidateManagedEntry('codex');
         },
-        async status() {
+        async status(requestedKind) {
+          const kinds = requestedKind
+            ? harnessKinds.filter((kind) => kind === requestedKind)
+            : harnessKinds;
           const rows = await Promise.all(
-            harnessKinds.map(async (kind) => [kind, Boolean(await installs.discover(kind, true))]),
+            kinds.map(async (kind) => {
+              const entry = await installs.discover(kind, true);
+              if (requestedKind && kind === 'dsh')
+                await nativeRuntime?.runtimes.invalidateManagedEntry(
+                  kind,
+                  await acpEntryIdentity(entry),
+                );
+              else if (requestedKind && !entry)
+                await nativeRuntime?.runtimes.invalidateManagedEntry(kind);
+              return [kind, Boolean(entry)] as const;
+            }),
           );
           return Object.fromEntries(rows);
         },
         async install(kind) {
           const before = kind === 'codex' ? await installs.discover(kind) : undefined;
           const { version, command } = await installs.install(kind);
-          if (kind === 'codex' && before?.command !== command)
+          if (
+            kind === 'antigravity' ||
+            kind === 'dsh' ||
+            (kind === 'codex' && before?.command !== command)
+          )
             await nativeRuntime?.runtimes.invalidateManagedEntry(kind);
           return { version };
         },
@@ -2564,6 +2608,9 @@ async function startWithProvider(
             profileId: await dependencies.connectManagedHarness(localRuntimes, context.scope, kind),
           };
         },
+        setupStatus: (kind, canManage) => dshSetup!.status(kind, canManage),
+        startConfigure: () => dshSetup!.startDshConfigure(true),
+        cancelConfigure: () => dshSetup!.cancelDshConfigure(true),
       };
     gateway = await startGateway(config.gateway, {
       ...(dependencies.storageControlToken && storageController
@@ -2866,6 +2913,7 @@ async function startWithProvider(
           const failures: unknown[] = [];
           for (const [stage, close] of [
             ['external_login', () => externalLogin?.close()],
+            ['dsh_setup', () => dshSetup?.dispose()],
             ['browser_companion', () => browserConnection?.close() ?? Promise.resolve()],
             ['gateway', () => gateway!.close()],
             ['diagnostic_reports', () => diagnosticReports?.close()],
@@ -2879,6 +2927,7 @@ async function startWithProvider(
             ['runtime', () => nativeRuntime?.close()],
             ['models', () => modelSettings.close()],
             ['enterprise_context_refresh', () => enterpriseContextRefresh?.stop()],
+            ['event_vector_cleanup', () => vectorCleanup?.stop()],
             ['recent_memory_cleanup', () => recentCleanup?.stop()],
             ['memory', () => memoryStore?.close()],
             ['plugins', () => plugins.close()],
@@ -2925,6 +2974,7 @@ async function startWithProvider(
       () => nativeRuntime?.close(),
       () => modelSettings.close(),
       () => enterpriseContextRefresh?.stop(),
+      () => vectorCleanup?.stop(),
       () => recentCleanup?.stop(),
       () => memoryStore?.close(),
       () => plugins.close(),
