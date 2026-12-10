@@ -71,7 +71,7 @@ export async function transformConversationPrompt(
     const eventPrompt = input.eventBatch
       ? await prompts.render({
           id: 'conversation.events',
-          version: '1.2.0',
+          version: '1.3.0',
           variables: { events: JSON.stringify(input.eventBatch) },
         })
       : undefined;

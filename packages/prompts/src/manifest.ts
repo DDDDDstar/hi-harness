@@ -719,9 +719,9 @@ export const promptManifest = [
   },
   {
     id: 'conversation.events',
-    version: '1.2.0',
+    version: '1.3.0',
     status: 'draft',
-    templatePath: 'templates/conversation/events.v1.2.md',
+    templatePath: 'templates/conversation/events.v1.3.md',
     variables: ['events'],
   },
   {

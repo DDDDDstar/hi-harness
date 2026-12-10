@@ -855,10 +855,51 @@ export const zhCN = {
     'Codex 已安装，等待开发 Runtime 加载新版。如果没有自动切换，请重启开发 Runtime。',
   'settings.codex.lastKnownVersion': '上次检测到的版本：',
   'settings.harnessSettings.usesYourConfiguredClaudeCode': '使用已配置的 Claude Code。',
+  'settings.harnessSettings.usesYourConfiguredAntigravity':
+    '使用本机已安装的 Antigravity CLI（agy）及其账号模型。',
+  'settings.harnessSettings.cliInstalled': '{runtime} CLI 已安装。',
+  'settings.harnessSettings.antigravitySignIn':
+    '首次对话前，请在服务主机终端运行 agy acp --login 登录 Antigravity 账号，再点击「重新检查」。',
   'settings.harnessSettings.startsADedicatedGatewayWith':
     '使用已安装的 OpenClaw CLI 启动独立的 Gateway。',
   'settings.harnessSettings.startsADedicatedServiceWith':
     '使用已安装的 OpenCode CLI 启动独立的服务。',
+  'settings.harnessSettings.cliInstalling':
+    '正在服务主机上下载并安装 {runtime}，安装后会自动检测。',
+  'settings.harnessSettings.cliSwitching': '正在检查 {runtime} 并切换当前会话。',
+  'settings.harnessSettings.cliCurrent': '当前会话的后续消息将由 {runtime} 处理。',
+  'settings.harnessSettings.cliReady': '已检测到 {runtime}，可将其设为当前会话的 Runtime。',
+  'settings.harnessSettings.cliMissing': '服务主机上未检测到可用的 {runtime}，可在这里安装。',
+  'settings.harnessSettings.cliNeedsAdmin':
+    '服务主机上未检测到可用的 {runtime}。请联系该主机的管理员安装。',
+  'settings.harnessSettings.cliProfileUnavailable':
+    '已检测到 {runtime}，但当前配置无法连接。请检查服务主机上的启动命令后重新检测。',
+  'settings.harnessSettings.cliNeedsProfile':
+    '已检测到 {runtime}。请在 Runtime 服务中为当前账号配置此执行器。',
+  'settings.harnessSettings.deepseekCredentials':
+    '模型访问凭据由服务主机上的 DeepSeek Harness 管理。',
+  'settings.harnessSettings.dshSetupHeading': 'DeepSeek 配置',
+  'settings.harnessSettings.dshCliInstalled': 'CLI 已安装',
+  'settings.harnessSettings.dshCliMissing': 'CLI 未安装',
+  'settings.harnessSettings.dshProviderConfigured': '模型提供方已配置',
+  'settings.harnessSettings.dshProviderUnconfigured': '尚未配置模型提供方',
+  'settings.harnessSettings.dshModelReady': '模型已就绪',
+  'settings.harnessSettings.dshModelUnavailable': '暂无可用模型',
+  'settings.harnessSettings.dshConfigureButton': '配置 DeepSeek',
+  'settings.harnessSettings.dshConfigureStop': '停止配置服务',
+  'settings.harnessSettings.dshConfigureStarted':
+    '已针对 {home} 启动 DeepSeek 配置界面。完成后返回此处会自动刷新状态与模型。',
+  'settings.harnessSettings.dshConfigureFailed': '无法在服务主机上启动 DeepSeek 配置，请稍后重试。',
+  'settings.harnessSettings.dshRemoteGuidance':
+    '请在主机 {host} 上以用户 {user} 运行 {command} 配置模型提供方与凭据，然后点击“重新检测”。',
+  'settings.harnessSettings.dshConfigHome': '配置目录：{home}',
+  'settings.harnessSettings.historySessionsHeading': '已有会话',
+  'settings.harnessSettings.historySessionsSummaryOnly':
+    '仅显示此配置下的只读会话摘要。继续会话会沿用原原生会话，不会导入此前的完整聊天记录。',
+  'settings.harnessSettings.historySessionsEmpty': '未找到已有会话。',
+  'settings.harnessSettings.historySessionsLoadMore': '加载更多',
+  'settings.harnessSettings.historySessionsResume': '继续会话',
+  'settings.harnessSettings.historySessionsLoadFailed': '无法加载已有会话列表。',
   'settings.harnessSettings.checkingForCodexUpdates': '正在检查 Codex 更新…',
   'settings.harnessSettings.downloadingCodexCli': '正在下载 Codex CLI',
   'settings.harnessSettings.verifyingDownload': '正在校验下载文件…',
@@ -1180,6 +1221,8 @@ export const zhCN = {
   'settings.embedding.download.failed': '本地模型下载或验证失败，可以重试。',
   'settings.embedding.download.cancelled': '已取消本地模型下载。',
   'settings.embedding.loadError': '未能读取向量模型设置。',
+  'settings.embedding.loadingSettings': '正在读取向量模型设置…',
+  'settings.embedding.managementUnavailable': '当前 Runtime 未提供向量模型设置。',
   'settings.embedding.saveError': '未能验证或保存。请检查端点、鉴权和向量维度后重试。',
   'settings.embedding.accountError': '账号模型验证失败，请检查登录状态或稍后重试。',
   'settings.embedding.accountQuota': '账号模型额度不足，请检查额度或使用本地模型。',
@@ -1224,7 +1267,9 @@ export const zhCN = {
   'settings.memorySettings.hostConfiguration': '宿主配置',
   'settings.memorySettings.accountOrCustomModelSelected': '主聊选择的账号或自定义模型',
   'settings.memorySettings.mainChatRuntimeModel': '主聊 Runtime 模型',
-  'settings.memorySettings.couldNotLoadGraphStatus': '读取图谱状态失败，请重新打开记忆设置。',
+  'settings.memorySettings.couldNotLoadGraphStatus': '读取图谱状态失败。',
+  'settings.memorySettings.graphSettingsUnavailable': '当前 Runtime 未提供图谱抽取设置。',
+  'settings.memorySettings.retryLoad': '重新读取设置',
   'settings.memorySettings.theGraphChangeIsUnconfirmed': '未能确认图谱开关是否保存，正在重新核对。',
   'settings.memorySettings.graphExtraction': '图谱抽取',
   'settings.memorySettings.enableGraph': '图谱开关',
@@ -2079,7 +2124,7 @@ export const zhCN = {
   'desktop.items.standalone': '独立任务',
   'desktop.task.linkedGoal': '关联目标',
   'desktop.items.select': '选择任务：',
-  'desktop.task.assistant': 'hi harness 负责',
+  'desktop.task.assistant': '小嗨负责',
   'desktop.task.mine': '我负责',
   'desktop.items.askForHelp': '请{name}协助',
   'desktop.items.quickFilters': '快速筛选任务',
@@ -2350,6 +2395,8 @@ export const zhCN = {
   'desktop.chat.runFailed': '执行失败',
   'desktop.chat.stopped': '已停止',
   'desktop.chat.incompleteOutcome': '未收到执行器的完整结果',
+  'desktop.chat.imageInputUnsupported': '当前执行器或附件存储暂不支持图片输入',
+  'desktop.chat.historySummaryOnlyNotice': '正在续接原生会话；此前的历史聊天原文未导入。',
   'desktop.chat.quota': '模型额度已用完，请换一个可用模型',
   'desktop.chat.authorization': '模型授权失败，请检查模型凭据或访问权限',
   'desktop.chat.rateLimit': '模型请求受到限流，请稍后重试或换一个模型',
@@ -2499,6 +2546,16 @@ export const zhCN = {
   'desktop.modelPicker.more': '更多模型',
   'desktop.modelPicker.levels': '推理强度',
   'desktop.modelPicker.adjust': '选择 {name} 的推理强度',
+  'desktop.modelPicker.effort.default': '默认',
+  'desktop.modelPicker.effort.off': '关闭',
+  'desktop.modelPicker.effort.none': '关闭',
+  'desktop.modelPicker.effort.minimal': '极低',
+  'desktop.modelPicker.effort.low': '低',
+  'desktop.modelPicker.effort.medium': '中',
+  'desktop.modelPicker.effort.high': '高',
+  'desktop.modelPicker.effort.xhigh': '特高',
+  'desktop.modelPicker.effort.max': '最高',
+  'desktop.modelPicker.effort.ultra': '超高',
   'desktop.chat.modelSettingsMenu': '模型设置…',
   'desktop.chat.online': '在线',
   'desktop.chat.connecting': '连接中',
@@ -3864,8 +3921,53 @@ export const en = {
     'Codex is installed. If the development Runtime does not reload automatically, restart it to use the new version.',
   'settings.codex.lastKnownVersion': 'Last detected version:',
   'settings.harnessSettings.usesYourConfiguredClaudeCode': 'Uses your configured Claude Code.',
+  'settings.harnessSettings.usesYourConfiguredAntigravity':
+    'Uses your installed Antigravity CLI (agy) and account models.',
+  'settings.harnessSettings.cliInstalled': '{runtime} CLI is installed.',
+  'settings.harnessSettings.antigravitySignIn':
+    'Before the first conversation, run agy acp --login as the Runtime Service host user to sign in, then click Check again.',
   'settings.harnessSettings.startsADedicatedGatewayWith': 'Uses your installed OpenClaw CLI.',
   'settings.harnessSettings.startsADedicatedServiceWith': 'Uses your installed OpenCode CLI.',
+  'settings.harnessSettings.cliInstalling':
+    'Downloading and installing {runtime} on the service host. Verification follows automatically.',
+  'settings.harnessSettings.cliSwitching': 'Checking {runtime} and switching this conversation.',
+  'settings.harnessSettings.cliCurrent':
+    '{runtime} will handle the next messages in this conversation.',
+  'settings.harnessSettings.cliReady':
+    '{runtime} is available on the service host. You can select it for this conversation.',
+  'settings.harnessSettings.cliMissing':
+    'No usable {runtime} CLI was found on the service host. You can install it here.',
+  'settings.harnessSettings.cliNeedsAdmin':
+    'No usable {runtime} CLI was found. Ask the service host administrator to install it.',
+  'settings.harnessSettings.cliProfileUnavailable':
+    '{runtime} was found, but its configured profile could not connect. Check the launch command on the service host and try again.',
+  'settings.harnessSettings.cliNeedsProfile':
+    '{runtime} was found. Configure a Runtime Service profile for this account to use it.',
+  'settings.harnessSettings.deepseekCredentials':
+    'DeepSeek Harness manages model credentials on the service host.',
+  'settings.harnessSettings.dshSetupHeading': 'DeepSeek configuration',
+  'settings.harnessSettings.dshCliInstalled': 'CLI installed',
+  'settings.harnessSettings.dshCliMissing': 'CLI not installed',
+  'settings.harnessSettings.dshProviderConfigured': 'Provider configured',
+  'settings.harnessSettings.dshProviderUnconfigured': 'Provider not configured',
+  'settings.harnessSettings.dshModelReady': 'Models ready',
+  'settings.harnessSettings.dshModelUnavailable': 'Models unavailable',
+  'settings.harnessSettings.dshConfigureButton': 'Configure DeepSeek',
+  'settings.harnessSettings.dshConfigureStop': 'Stop configuration server',
+  'settings.harnessSettings.dshConfigureStarted':
+    'DeepSeek configuration started for {home}. Return here when finished to refresh status and models.',
+  'settings.harnessSettings.dshConfigureFailed':
+    'Could not start DeepSeek configuration on the service host. Try again.',
+  'settings.harnessSettings.dshRemoteGuidance':
+    'Configure provider and credentials on host {host} as {user} by running {command}, then select Check again.',
+  'settings.harnessSettings.dshConfigHome': 'Configuration directory: {home}',
+  'settings.harnessSettings.historySessionsHeading': 'Existing sessions',
+  'settings.harnessSettings.historySessionsSummaryOnly':
+    'Lists read-only session summaries for this profile. Resuming continues the native session without importing earlier transcript messages.',
+  'settings.harnessSettings.historySessionsEmpty': 'No existing sessions found.',
+  'settings.harnessSettings.historySessionsLoadMore': 'Load more',
+  'settings.harnessSettings.historySessionsResume': 'Resume',
+  'settings.harnessSettings.historySessionsLoadFailed': 'Could not load existing sessions.',
   'settings.harnessSettings.checkingForCodexUpdates': 'Checking for Codex updates…',
   'settings.harnessSettings.downloadingCodexCli': 'Downloading Codex CLI',
   'settings.harnessSettings.verifyingDownload': 'Verifying download…',
@@ -4224,6 +4326,9 @@ export const en = {
   'settings.embedding.download.failed': 'Local model download or validation failed. You can retry.',
   'settings.embedding.download.cancelled': 'Local model download canceled.',
   'settings.embedding.loadError': 'Could not read embedding settings.',
+  'settings.embedding.loadingSettings': 'Loading embedding settings…',
+  'settings.embedding.managementUnavailable':
+    'The connected Runtime does not provide embedding model settings.',
   'settings.embedding.saveError':
     'Validation or save failed. Check the endpoint, credentials, and vector dimensions.',
   'settings.embedding.accountError':
@@ -4274,8 +4379,10 @@ export const en = {
   'settings.memorySettings.accountOrCustomModelSelected':
     'Account or custom model selected in Main Chat',
   'settings.memorySettings.mainChatRuntimeModel': 'Main Chat runtime model',
-  'settings.memorySettings.couldNotLoadGraphStatus':
-    'Could not load graph status. Reopen Memory settings.',
+  'settings.memorySettings.couldNotLoadGraphStatus': 'Could not load graph status.',
+  'settings.memorySettings.graphSettingsUnavailable':
+    'The connected Runtime does not provide graph extraction settings.',
+  'settings.memorySettings.retryLoad': 'Retry loading settings',
   'settings.memorySettings.theGraphChangeIsUnconfirmed':
     'Couldn’t confirm the graph change. Checking its status…',
   'settings.memorySettings.graphExtraction': 'Graph extraction',
@@ -5505,6 +5612,10 @@ export const en = {
   'desktop.chat.runFailed': 'Run failed',
   'desktop.chat.stopped': 'Stopped',
   'desktop.chat.incompleteOutcome': 'The runtime did not return a complete result',
+  'desktop.chat.imageInputUnsupported':
+    'The selected runtime or attachment storage does not support image input',
+  'desktop.chat.historySummaryOnlyNotice':
+    'Continuing the native session. Earlier transcript messages are not imported.',
   'desktop.chat.quota': 'Model quota reached. Select another available model.',
   'desktop.chat.authorization':
     'Model authentication failed. Check the model credentials and access.',
@@ -5678,6 +5789,16 @@ export const en = {
   'desktop.modelPicker.more': 'More models',
   'desktop.modelPicker.levels': 'Reasoning effort',
   'desktop.modelPicker.adjust': 'Choose reasoning effort for {name}',
+  'desktop.modelPicker.effort.default': 'Default',
+  'desktop.modelPicker.effort.off': 'Off',
+  'desktop.modelPicker.effort.none': 'None',
+  'desktop.modelPicker.effort.minimal': 'Minimal',
+  'desktop.modelPicker.effort.low': 'Low',
+  'desktop.modelPicker.effort.medium': 'Medium',
+  'desktop.modelPicker.effort.high': 'High',
+  'desktop.modelPicker.effort.xhigh': 'Extra high',
+  'desktop.modelPicker.effort.max': 'Max',
+  'desktop.modelPicker.effort.ultra': 'Ultra',
   'desktop.chat.modelSettingsMenu': 'Models…',
   'desktop.chat.online': 'Online',
   'desktop.chat.connecting': 'Connecting',
