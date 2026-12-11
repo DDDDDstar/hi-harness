@@ -1,6 +1,12 @@
 import { isLocalExecutableFile } from '@hh/fs';
 import { homedir } from 'node:os';
-import { acpEntryIdentity, harnessKinds } from '../install/harness-tools.js';
+import {
+  acpEntryIdentity,
+  harnessKinds,
+  installPluginPackage,
+  latestPluginVersion,
+} from '../install/harness-tools.js';
+import { runPluginCommandFromChat } from '../plugins/install-command.js';
 import { createDshSetupManager } from '../install/dsh-setup.js';
 import { builtInIdeas } from '../plugins/ideas.js';
 import { createRuntimeFollowups } from './conversations/followups.js';
@@ -26,7 +32,7 @@ import { transformConversationPrompt } from './conversations/conversation-prompt
 import {
   assessRecallWithDecision,
   codexRecallProvider,
-  createMainMemoryAssessor,
+  createChatMemoryAssessor,
 } from './memory/memory-recall-decision.js';
 import type { MemoryContextAssessor } from './memory/memory-context.js';
 import { createDecisionModelSettings } from './decisions/decision-settings.js';
@@ -564,6 +570,8 @@ async function startWithProvider(
   const defaultSkillSync = dependencies.syncDefaultSkills;
   const defaultSkillSyncReadyAfter = new Map<string, number>();
   const defaultSkillSyncStop = new AbortController();
+  const backgroundLocalStop = new AbortController();
+  let backgroundLocalStart: Promise<void> | undefined;
   function scheduleDefaultSkills(
     context: RequestContext,
     workspace: string,
@@ -630,7 +638,20 @@ async function startWithProvider(
   const pluginSecrets = createRuntimeSecretStore(
     join(config.storage.dataRoot, 'auth', 'plugin-secrets.json'),
   );
+  // A custom installer may use private package names. Never send them to npm by default.
+  const lookupVersion =
+    dependencies.latestPluginVersion ??
+    (dependencies.installPluginPackage ? undefined : latestPluginVersion);
   const plugins = createPluginHost({
+    packages: {
+      root: resolve(config.storage.dataRoot, 'plugins', 'npm'),
+      install: dependencies.installPluginPackage ?? installPluginPackage,
+      ...(lookupVersion && { latestVersion: lookupVersion }),
+    },
+    mountChannel(context, plugin, restore) {
+      if (!ingestion) throw new ApplicationError('unavailable', 'Channel host is not ready');
+      return ingestion.channels.mountPackage(context, plugin, restore);
+    },
     displayLanguage: () => readAppDisplayLanguage(deviceEnvironmentFile),
     secrets: (context, pluginId) =>
       createScopedSecretStore(pluginSecrets, context, 'plugin', pluginId),
@@ -833,7 +854,7 @@ async function startWithProvider(
           ),
       }
     : dependencies.memoryReranker;
-  let mainMemoryAssessor: MemoryContextAssessor | undefined;
+  let chatMemoryAssessor: MemoryContextAssessor | undefined;
   const baseCompiler: ConversationContextPort | undefined =
     dependencies.context ??
     (config.runtimeConfigPath
@@ -871,7 +892,7 @@ async function startWithProvider(
               const isMain = (input.conversation.purpose ?? 'main') === 'main';
               const recall = recallLocalMemory;
               const memoryRecall =
-                input.background || input.conversation.purpose === 'history' || !recall
+                input.background || !recall
                   ? undefined
                   : observePreparation('context.recall_memory', () => recall(context, input));
               const compileAndTransform = async () => {
@@ -936,9 +957,7 @@ async function startWithProvider(
                       ? undefined
                       : {
                           local: memoryRecall,
-                          assessor: isMain
-                            ? (mainMemoryAssessor ?? memoryAssessor)
-                            : memoryAssessor,
+                          assessor: chatMemoryAssessor ?? memoryAssessor,
                         },
                     backgroundBudget.executionPolicy,
                   ),
@@ -1073,7 +1092,9 @@ async function startWithProvider(
           ...(dependencies.harnessInstallations
             ? { harnessInstallations: dependencies.harnessInstallations }
             : {}),
-          backgroundSubagentRecovery: dependencies.backgroundSubagentRecovery === true,
+          backgroundSubagentRecovery:
+            dependencies.backgroundSubagentRecovery === true ||
+            dependencies.deferBackgroundStartup === true,
           ...(dependencies.createConversationIntegration
             ? { createConversationIntegration: dependencies.createConversationIntegration }
             : {}),
@@ -1467,6 +1488,7 @@ async function startWithProvider(
         dependencies.ingestion,
         processing.events,
         registry,
+        Boolean(dependencies.deferBackgroundStartup),
       );
     } else {
       // Installations without a static ingestion file still contribute their application catalogs.
@@ -1504,19 +1526,17 @@ async function startWithProvider(
           });
         }
       }
-      if (discoveredDeployments.length)
-        ingestion = assembleIngestion(
-          hookedStorage,
-          {
-            dataDirectory: config.storage.dataRoot,
-            deployments: discoveredDeployments,
-            channels: discoveredDeployments.flatMap((d) =>
-              d.registration ? [d.registration] : [],
-            ),
-          },
-          processing.events,
-          registry,
-        );
+      ingestion = assembleIngestion(
+        hookedStorage,
+        {
+          dataDirectory: config.storage.dataRoot,
+          deployments: discoveredDeployments,
+          channels: discoveredDeployments.flatMap((d) => (d.registration ? [d.registration] : [])),
+        },
+        processing.events,
+        registry,
+        Boolean(dependencies.deferBackgroundStartup),
+      );
     }
     sourceTools = createSourceToolService(processing.events, ingestion?.channels);
     const taskConfirmations = createTaskConfirmationService(storage, conversations, {
@@ -1632,7 +1652,7 @@ async function startWithProvider(
       },
     });
     if (decisionReranker) {
-      const assessMainRecall = createMainMemoryAssessor({
+      const assessChatRecall = createChatMemoryAssessor({
         selection: generationSettings.recallProvider,
         runtimes: nativeRuntime?.runtimes,
         async assessConfigured(context, input, selection) {
@@ -1647,7 +1667,7 @@ async function startWithProvider(
           );
         },
       });
-      mainMemoryAssessor = {
+      chatMemoryAssessor = {
         async assess(context, input, signal) {
           return modelUsage.observe(
             context,
@@ -1658,7 +1678,7 @@ async function startWithProvider(
               sessionId: 'memory-recall',
               title: '记忆召回判断',
             },
-            () => assessMainRecall(context, input, signal),
+            () => assessChatRecall(context, input, signal),
           );
         },
       };
@@ -2227,7 +2247,12 @@ async function startWithProvider(
     });
     if (publishedMemoryStore && projection) {
       memoryWriter = memoryWikiService;
-      localMemoryReader = { store: publishedMemoryStore, projection, generated: memoryWikiReader };
+      localMemoryReader = {
+        store: publishedMemoryStore,
+        projection,
+        generated: memoryWikiReader,
+        originalNeighbors: memoryStorage.memory.originalNeighbors,
+      };
     }
     scopedPreferenceRules = memoryWikiReader.scopedPreferences;
     const ideaPlugins = config.memory?.enabled
@@ -2365,7 +2390,6 @@ async function startWithProvider(
           rerank: false,
           maxContentChars: 4_000,
           now: memorySourceTimeInZone(input.trigger.createdAt, hostTimezone()),
-          ...(input.conversation.goalId ? { goalId: input.conversation.goalId } : {}),
         });
         const items = projection
           ? await projection.filterForConversation(context, result.items, input.conversation)
@@ -2447,6 +2471,7 @@ async function startWithProvider(
     if (dependencies.ingestion) {
       await authorizeLocal(dependencies.ingestion.context);
       await upgradeEventStorage(hookedStorage, dependencies.ingestion.context);
+      await plugins.initialize(dependencies.ingestion.context);
       await ingestion!.resume(dependencies.ingestion.context);
       memoryProcessing.resume(dependencies.ingestion.context);
     }
@@ -2530,6 +2555,15 @@ async function startWithProvider(
         nativeRuntime!.runtimes.registerHarnessProfile(profile);
       },
     };
+    async function canManageInstallations(context: RequestContext, bearer: string) {
+      if (dependencies.canManageHarnesses) return dependencies.canManageHarnesses(context);
+      return (
+        !dependencies.authenticate &&
+        config.accounts.some(
+          (account) => account.manageHarnesses === true && sameToken(account.token, bearer),
+        )
+      );
+    }
     const installs = dependencies.harnessInstallations;
     const localGatewayHost =
       !config.gateway.host ||
@@ -2544,15 +2578,7 @@ async function startWithProvider(
       });
     const harnessInstallations: import('@hh/gateway').GatewayServices['harnessInstallations'] =
       installs && {
-        async canManage(context, bearer) {
-          if (dependencies.canManageHarnesses) return dependencies.canManageHarnesses(context);
-          return (
-            !dependencies.authenticate &&
-            config.accounts.some(
-              (account) => account.manageHarnesses === true && sameToken(account.token, bearer),
-            )
-          );
-        },
+        canManage: canManageInstallations,
         async codexStatus(context, selectedOnly) {
           const status = await installs.codexStatus(selectedOnly);
           const active = nativeRuntime?.runtimes.defaultEntryPath(context, 'codex');
@@ -2574,7 +2600,7 @@ async function startWithProvider(
           const rows = await Promise.all(
             kinds.map(async (kind) => {
               const entry = await installs.discover(kind, true);
-              if (requestedKind && kind === 'dsh')
+              if (requestedKind && (kind === 'dsh' || kind === 'claude-code'))
                 await nativeRuntime?.runtimes.invalidateManagedEntry(
                   kind,
                   await acpEntryIdentity(entry),
@@ -2830,6 +2856,17 @@ async function startWithProvider(
           }
         : {}),
       plugins: ideaPlugins,
+      canManageInstallations,
+      async runPluginCommandFromChat(context, input, action) {
+        await runPluginCommandFromChat(
+          context,
+          input,
+          action,
+          conversations,
+          plugins,
+          await readAppDisplayLanguage(deviceEnvironmentFile),
+        );
+      },
       async verifyAccountSession(context, providerId) {
         const provider = dependencies.accountLoginProviders?.find((item) => item.id === providerId);
         return (await provider?.verifySession?.(context)) ?? 'unavailable';
@@ -2861,7 +2898,12 @@ async function startWithProvider(
       }),
     );
     startupPhase(dependencies, 'gateway_listening');
-    if (localRuntimes) await dependencies.startLocalRuntimes?.(localRuntimes);
+    if (localRuntimes) {
+      await dependencies.registerLocalRuntimes?.(localRuntimes);
+      if (!dependencies.deferBackgroundStartup) {
+        await dependencies.startLocalRuntimes?.(localRuntimes);
+      }
+    }
     if (!dependencies.authenticate) {
       enterpriseContextRefresh = startLoop(
         async () => {
@@ -2902,12 +2944,25 @@ async function startWithProvider(
     }
     if (nativeRuntime || dependencies.ingestion)
       await writeRuntimeState(config.storage.dataRoot, gateway.url);
+    if (dependencies.deferBackgroundStartup && localRuntimes && dependencies.startLocalRuntimes) {
+      const startLocalRuntimes = dependencies.startLocalRuntimes;
+      backgroundLocalStart = Promise.resolve()
+        .then(() => startLocalRuntimes(localRuntimes, backgroundLocalStop.signal))
+        .catch((error) => {
+          if (!backgroundLocalStop.signal.aborted) {
+            log.warn('local_runtimes.background_start_failed', {
+              errorType: error instanceof Error ? error.name : 'Unknown',
+            });
+          }
+        });
+    }
     return {
       url: gateway.url,
       ...(localRuntimes ? { localRuntimes } : {}),
       ...(nativeRuntime ? { tryPauseForRestart: nativeRuntime.tryPauseForRestart } : {}),
       beginStorageRestart() {
         defaultSkillSyncStop.abort();
+        backgroundLocalStop.abort();
       },
       storage: {
         databasePath: storage.databasePath,
@@ -2917,12 +2972,14 @@ async function startWithProvider(
       stop() {
         stopping ??= (async () => {
           defaultSkillSyncStop.abort();
+          backgroundLocalStop.abort();
           const failures: unknown[] = [];
           for (const [stage, close] of [
             ['external_login', () => externalLogin?.close()],
             ['dsh_setup', () => dshSetup?.dispose()],
             ['browser_companion', () => browserConnection?.close() ?? Promise.resolve()],
             ['gateway', () => gateway!.close()],
+            ['background_local_runtimes', () => backgroundLocalStart ?? Promise.resolve()],
             ['diagnostic_reports', () => diagnosticReports?.close()],
             ['ingestion', () => ingestion?.close()],
             ['channel_deployments', closeDiscoveredDeployments],
@@ -2966,10 +3023,12 @@ async function startWithProvider(
     };
   } catch (error) {
     defaultSkillSyncStop.abort();
+    backgroundLocalStop.abort();
     externalLogin?.close();
     for (const close of [
       () => browserConnection?.close() ?? Promise.resolve(),
       () => gateway?.close(),
+      () => backgroundLocalStart ?? Promise.resolve(),
       () => diagnosticReports?.close(),
       () => ingestion?.close(),
       closeDiscoveredDeployments,

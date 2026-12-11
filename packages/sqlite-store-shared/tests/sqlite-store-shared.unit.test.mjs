@@ -790,6 +790,72 @@ describe('@hh/sqlite-store-shared', () => {
     }
   });
 
+  it('only returns the closest original messages in the same account, agent and thread', async () => {
+    const primary = createSqliteV2MemoryBackend('v2-primary');
+    const manager = createManagerWithBackends(primary, []);
+    const store = manager.memory.documents;
+    const put = (memoryId, minute, changes = {}, context = ctxA, goalId = undefined) =>
+      store.upsert(context, {
+        memoryId,
+        operationId: memoryId,
+        expectedRevision: null,
+        requestHash: memoryId,
+        contentHash: memoryId,
+        document: {
+          content: memoryId,
+          ...(goalId ? { goalId } : {}),
+          source: {
+            kind: 'original',
+            id: 'event:' + memoryId,
+            conversationId: 'thread',
+            occurredAt: new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString(),
+            ...changes,
+          },
+        },
+        chunks: [
+          {
+            chunkId: 'c',
+            content: memoryId,
+            headingPath: [],
+            sourceSpan: { start: 0, end: memoryId.length },
+            searchText: 'test',
+          },
+        ],
+        keywordVersion: 'kw',
+        vectorProfile: null,
+        graphProfile: null,
+        graphNotRequested: true,
+      });
+    try {
+      for (let i = 0; i < 7; i++) await put('m' + i, i * 2);
+      await put('other', 5, { conversationId: 'other' });
+      await put('session', 5, { id: 'session:1' });
+      await put('wrong-kind', 5, { kind: 'document' });
+      await put('same-source', 5, { id: 'event:m3' });
+      await put('goal', 7, {}, ctxA, 'other-goal');
+      await put('other-account', 5, {}, { ...ctxA, scope: { ...scopeA, accountId: 'account-b' } });
+      await put('other-agent', 5, {}, { ...ctxA, scope: { ...scopeA, agentId: 'agent-b' } });
+      const rows = await store.originalNeighbors(scopeA, 'm3', 1);
+      assert.deepEqual(
+        rows.map((r) => [r.side, r.content]),
+        [
+          ['before', 'm0'],
+          ['before', 'm1'],
+          ['before', 'm2'],
+          ['after', 'm4'],
+          ['after', 'm5'],
+          ['after', 'm6'],
+        ],
+      );
+      assert.deepEqual(await store.originalNeighbors(scopeA, 'm3', 2), []);
+      assert.deepEqual(await store.originalNeighbors(scopeA, 'goal', 1), []);
+      assert.deepEqual(await store.originalNeighbors(scopeA, 'wrong-kind', 1), []);
+      assert.deepEqual(await store.originalNeighbors(scopeA, 'absent', 1), []);
+    } finally {
+      await manager.close();
+    }
+  });
+
   it('expires only event embeddings at seven days and prevents stale claims and reindexing', async () => {
     const primary = createSqliteV2MemoryBackend('v2-primary');
     const peer = createSqliteV1MemoryBackend('v1-peer');
@@ -2656,6 +2722,79 @@ describe('@hh/sqlite-store-shared', () => {
       assert.equal(primary.paDbs.size, 1);
     } finally {
       await manager.close();
+    }
+  });
+
+  it('upgrades a SQLite v1 database already at 0038 to 0039 and creates the output receipt index', async () => {
+    const { applySqliteV1Migrations: migrate } = await import('../dist/index.js');
+    const db = new DatabaseSync(':memory:');
+    try {
+      configureSqliteConnection(db);
+      const initial = migrate(db);
+      assert.equal(initial.schemaVersion, 39);
+
+      // Rewind the database to a pre-0039 state (already at 0038 original-conversation).
+      db.exec(`
+        DROP INDEX records_output_written_message;
+        DELETE FROM schema_migrations WHERE version >= 39;
+        PRAGMA user_version = 38;
+      `);
+      const receipt = {
+        principalId: 'user-1',
+        direct: false,
+        origin: { runId: 'run-1', conversationId: 'conv-1' },
+        mergedInto: null,
+        input: { content: { type: 'text' } },
+        deliveries: [{ channelId: 'conversation', state: 'written', messageId: 'msg-38' }],
+      };
+      db.prepare(
+        "INSERT INTO records(tenant,account,agent,collection,id,revision,value) VALUES (?,?,?,'output-requests','req-38',1,?)",
+      ).run(scopeA.tenantId, scopeA.accountId, scopeA.agentId, JSON.stringify(receipt));
+
+      assert.equal(
+        db
+          .prepare(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'records_output_written_message'",
+          )
+          .get(),
+        undefined,
+      );
+
+      const upgraded = migrate(db);
+      assert.deepEqual(upgraded, { schemaVersion: 39, startup: 'migrated' });
+      assert.equal(Number(db.prepare('PRAGMA user_version').get().user_version), 39);
+      assert.deepEqual(
+        db
+          .prepare(
+            'SELECT version, name FROM schema_migrations WHERE version >= 38 ORDER BY version',
+          )
+          .all()
+          .map((row) => ({ version: Number(row.version), name: String(row.name) })),
+        [
+          { version: 38, name: 'original-conversation' },
+          { version: 39, name: 'output-written-message' },
+        ],
+      );
+      assert.ok(
+        db
+          .prepare(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'records_output_written_message'",
+          )
+          .get(),
+      );
+      assert.ok(
+        db
+          .prepare(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'memory_original_conversation_time'",
+          )
+          .get(),
+      );
+      const reader = createSqliteRecordsReader(db);
+      assert.deepEqual(await reader.outputMessageRefs(scopeA, 'user-1', ['msg-38']), [
+        { messageId: 'msg-38', requestId: 'req-38' },
+      ]);
+    } finally {
+      db.close();
     }
   });
 });
