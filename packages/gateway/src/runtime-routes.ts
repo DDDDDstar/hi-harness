@@ -13,6 +13,7 @@ import {
   ChannelError,
   ApplicationError,
   SidechatCommandSchema,
+  SidechatTitleSettingsSchema,
   MessageQuoteInputSchema,
   MessageEventReferenceSchema,
   type JsonValue,
@@ -199,6 +200,26 @@ export async function routeRuntime(
           ? services.decisions.save(context, value)
           : services.decisions.test(context, value)),
       );
+      return true;
+    }
+  }
+  if (
+    services.outputReviewModels &&
+    url.pathname === '/v1/outputs/review-models' &&
+    request.method === 'GET'
+  ) {
+    send(await services.outputReviewModels(context));
+    return true;
+  }
+  if (services.sidechatTitleSettings && url.pathname === '/v1/sidechat-title/settings') {
+    if (request.method === 'GET') {
+      send(await services.sidechatTitleSettings(context));
+      return true;
+    }
+    if (request.method === 'POST') {
+      const parsed = SidechatTitleSettingsSchema.safeParse(await input());
+      if (!parsed.success) throw new ChannelError('invalid_input');
+      send(await services.sidechatTitleSettings(context, parsed.data));
       return true;
     }
   }

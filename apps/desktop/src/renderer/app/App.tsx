@@ -1041,11 +1041,7 @@ function PersonalAgentApp({
     openGoalChat({ goalId, title }, text);
   }
   function featureOptions(target: string) {
-    const plugins =
-      target === 'settings.models'
-        ? ui.items.filter(({ pluginId }) => pluginId !== 'openai-tts' && pluginId !== 'openai-asr')
-        : ui.items;
-    const { items, errors } = composePluginUi(target, 'slot', [], plugins, desktopLanguage());
+    const { items, errors } = composePluginUi(target, 'slot', [], ui.items, desktopLanguage());
     return (
       <>
         {errors.map((error) => (
@@ -1405,12 +1401,6 @@ function PersonalAgentApp({
             onProfilesChanged={() => setHarnessRevision((v) => v + 1)}
             defaultConnectionRevision={defaultConnectionRevision}
             onDefaultConnectionChanged={() => setDefaultConnectionRevision((v) => v + 1)}
-            onOpenResumedSession={(snapshot) => {
-              setChatTarget({ kind: 'history', snapshot });
-              closeSettings();
-              show('chat');
-              window.dispatchEvent(new Event('hh-sidechats-changed'));
-            }}
           />
         </SettingsDetailContext.Provider>
       )}
@@ -1690,6 +1680,14 @@ function PersonalAgentApp({
   return (
     <div
       className="desktop-app"
+      // WebKit can report keyboard-visible focus when a pointer-dismissed dialog restores it.
+      onPointerDownCapture={({ currentTarget }) =>
+        currentTarget.setAttribute('data-pointer-navigation', '')
+      }
+      onKeyDownCapture={({ currentTarget, key }) => {
+        if (['Tab', 'Enter', ' ', 'Escape'].includes(key) || key.startsWith('Arrow'))
+          currentTarget.removeAttribute('data-pointer-navigation');
+      }}
       data-hh-releasable={
         page === 'chat' &&
         chatTarget.kind === 'main' &&

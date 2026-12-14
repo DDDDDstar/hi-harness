@@ -7,6 +7,7 @@ import type { ReferenceComposerHandle } from './reference-composer.js';
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -42,6 +43,7 @@ const referenceLimit = 4;
 
 export function useSessionReferences(
   conversationId: string | undefined,
+  profileId: string | undefined,
   draft: string,
   setDraft: (text: string) => void,
   storedReferences: PreparedSessionReference[],
@@ -55,7 +57,14 @@ export function useSessionReferences(
   onPrepare: () => void,
   openHarnessSettings: () => void,
 ) {
-  const [sources, setSources] = useState<SessionReferenceSource[]>([]);
+  const [catalog, setSources] = useState<SessionReferenceSource[]>([]);
+  const sources = useMemo(
+    () =>
+      catalog
+        .filter((source) => !source.profileId || source.profileId === profileId)
+        .sort((a, b) => Number(Boolean(b.profileId)) - Number(Boolean(a.profileId))),
+    [catalog, profileId],
+  );
   const hasSearchableSources = sources.some(isSearchableReferenceSource);
   const [preview, setPreview] = useState<MessageReference>();
   const references = orderedReferences(draft, storedReferences);
@@ -82,7 +91,11 @@ export function useSessionReferences(
     createReferenceSessionReader(client.referenceSessions, desktopIdentity),
   );
   function warmFirstPages(value: readonly SessionReferenceSource[]) {
-    void loadReferencePages(value.filter(isSearchableReferenceSource), '', readSessions);
+    void loadReferencePages(
+      value.filter((source) => !source.profileId && isSearchableReferenceSource(source)),
+      '',
+      readSessions,
+    );
   }
   const live = useRef(true);
   const sessionVersion = useRef(0);
@@ -196,7 +209,7 @@ export function useSessionReferences(
       generation.current++;
       preparation.current++;
     };
-  }, [conversationId]);
+  }, [conversationId, profileId]);
   useEffect(() => {
     const version = ++generation.current;
     const query = menu?.query.trim() ?? '';

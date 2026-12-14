@@ -257,6 +257,14 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     },
     outputReviewModels: () =>
       request<import('@hh/contracts').OutputReviewModelCatalog>('/v1/outputs/review-models'),
+    sidechatTitleSettings: () =>
+      request<import('@hh/contracts').SidechatTitleSettings>('/v1/sidechat-title/settings'),
+    saveSidechatTitleSettings: (input: import('@hh/contracts').SidechatTitleSettings) =>
+      request<import('@hh/contracts').SidechatTitleSettings>(
+        '/v1/sidechat-title/settings',
+        'POST',
+        input,
+      ),
     outputSettings: () => request<import('@hh/contracts').OutputSettings>('/v1/outputs/settings'),
     saveOutputSettings: (input: Partial<import('@hh/contracts').OutputSettings>) =>
       request<import('@hh/contracts').OutputSettings>('/v1/outputs/settings', 'POST', input),
@@ -450,6 +458,29 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       if (cursor) query.set('cursor', cursor);
       const search = query.toString();
       return request<Page<GoalUpdate>>('/v1/goal-updates' + (search ? '?' + search : ''));
+    },
+    installPlugin: (spec: string, allow?: string[]) =>
+      request<import('@hh/contracts').PluginInstallation>('/v1/plugins/install', 'POST', {
+        spec,
+        ...(allow && { allow }),
+      }),
+    updatePlugins: (options: import('@hh/contracts').PluginUpdateOptions = {}) =>
+      request<import('@hh/contracts').PluginUpdateResult[]>('/v1/plugins/update', 'POST', options),
+    async updatePluginsFromChat(conversationId: string, text: string, clientMessageId: string) {
+      await request('/v1/plugins/update', 'POST', { conversationId, text, clientMessageId });
+      return get(conversationId);
+    },
+    async installPluginFromChat(conversationId: string, text: string, clientMessageId: string) {
+      await request('/v1/plugins/install', 'POST', { conversationId, text, clientMessageId });
+      return get(conversationId);
+    },
+    uninstallPlugin: (target: string) =>
+      request<import('@hh/contracts').PluginUninstallResult>('/v1/plugins/uninstall', 'POST', {
+        target,
+      }),
+    async uninstallPluginFromChat(conversationId: string, text: string, clientMessageId: string) {
+      await request('/v1/plugins/uninstall', 'POST', { conversationId, text, clientMessageId });
+      return get(conversationId);
     },
     pluginCatalog: () => request<readonly PluginCatalogEntry[]>('/v1/plugins/catalog'),
     pets: () => request<import('@hh/contracts').PetCatalog>('/v1/pets?petApiVersion=1'),

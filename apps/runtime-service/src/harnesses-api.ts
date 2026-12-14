@@ -28,6 +28,10 @@ export interface RuntimeProfileConfiguration
     | 'boundToolOrigin'
   > {
   requireConnection?: boolean;
+  /** Awaited before connecting to a background-starting local managed harness. */
+  waitUntilReady?(): Promise<void>;
+  /** True while a background-starting local managed harness has not finished booting yet. */
+  isStarting?(): boolean;
   driver:
     | {
         /** Adapter supplied by trusted application composition. */
@@ -40,6 +44,7 @@ export interface RuntimeProfileConfiguration
       }
     | (BuiltDriver<'pi'> & { historyDirectory?: string })
     | BuiltDriver<'antigravity'>
+    | BuiltDriver<'claude-code'>
     | (BuiltDriver<'codex'> & {
         /** Trusted host override for the history reader only. */
         historyHome?: string;
@@ -52,12 +57,19 @@ export interface RuntimeHarnessOptions extends RuntimeHostOptions {
   shellEnvironment?: (context: RequestContext) => ShellEnvironment;
   completeInference(
     harness: Harness,
-    input: { prompt: string; signal: AbortSignal; model?: string; provider?: string },
+    input: {
+      prompt: string;
+      signal: AbortSignal;
+      model?: string;
+      provider?: string;
+      reasoningEffort?: string;
+    },
     onUsage: (usage: TokenUsage) => void,
   ): Promise<RunResult>;
 }
 export type RuntimeHarnessHost = ConfiguredRuntimeHost & {
   registerHarnessProfile(profile: RuntimeProfileConfiguration): void;
+  isProfileStarting?(profileId: string): boolean;
 };
 export interface NativeRuntimeConnection {
   definition: import('@hh/runtime').RuntimeExtensionDefinition;
